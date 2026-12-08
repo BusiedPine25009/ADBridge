@@ -7,6 +7,9 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: Data Source=/data/adbridge.db
+      Admin__Email: ${ADBRIDGE_ADMIN_EMAIL:-}
+      Admin__Password: ${ADBRIDGE_ADMIN_PASSWORD:-}
+      Admin__Name: ${ADBRIDGE_ADMIN_NAME:-Администратор}
     ports:
       - "8080:8080"
     volumes:

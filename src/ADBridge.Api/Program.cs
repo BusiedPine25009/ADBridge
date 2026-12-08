@@ -1,30 +1,107 @@
+using System.Security.Claims;
+using ADBridge.Api.Contracts;
+using ADBridge.Api.Data;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var connectionString = builder.Configuration.GetConnectionString("Default")
+    ?? "Data Source=./data/adbridge.db";
+var sqliteSettings = new SqliteConnectionStringBuilder(connectionString);
+if (!string.Equals(sqliteSettings.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
+{
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(sqliteSettings.DataSource))!);
+}
+
+builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
+builder.Services
+    .AddIdentityCore<AppUser>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+        options.Password.RequiredLength = 8;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireNonAlphanumeric = false;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
+    })
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddSignInManager();
+
+builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
+    .AddIdentityCookies();
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Cookie.Name = "adbridge.auth";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.ExpireTimeSpan = TimeSpan.FromDays(14);
+    options.SlidingExpiration = true;
+    options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
+});
+builder.Services.AddAuthorization();
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "adbridge.csrf";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+});
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy => policy
         .WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
         .AllowAnyHeader()
-        .AllowAnyMethod());
+        .AllowAnyMethod()
+        .AllowCredentials());
 });
-
-var connectionString = builder.Configuration.GetConnectionString("Default")
-    ?? "Data Source=./data/adbridge.db";
 
 var app = builder.Build();
 
-Directory.CreateDirectory(Path.GetDirectoryName(new SqliteConnectionStringBuilder(connectionString).DataSource) ?? "./data");
-await using (var connection = new SqliteConnection(connectionString))
+await using (var scope = app.Services.CreateAsyncScope())
 {
-    await connection.OpenAsync();
-    await using var command = connection.CreateCommand();
-    command.CommandText = "CREATE TABLE IF NOT EXISTS app_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
-    await command.ExecuteNonQueryAsync();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+
+    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+    foreach (var role in new[] { "User", "Admin" })
+    {
+        if (!await roleManager.RoleExistsAsync(role))
+        {
+            var created = await roleManager.CreateAsync(new IdentityRole(role));
+            if (!created.Succeeded)
+            {
+                throw new InvalidOperationException($"Could not create the {role} role: {string.Join("; ", created.Errors.Select(error => error.Description))}");
+            }
+        }
+    }
+
+    await SeedConfiguredAdminAsync(
+        builder.Configuration,
+        scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>());
 }
 
 app.UseCors("Frontend");
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapGet("/api/health", () => Results.Ok(new
 {
     status = "ok",
@@ -32,4 +109,148 @@ app.MapGet("/api/health", () => Results.Ok(new
     timestamp = DateTimeOffset.UtcNow
 }));
 
+app.MapGet("/api/auth/csrf", (HttpContext context, IAntiforgery antiforgery) =>
+{
+    var tokens = antiforgery.GetAndStoreTokens(context);
+    return Results.Ok(new { token = tokens.RequestToken });
+});
+
+app.MapGet("/api/auth/me", async (HttpContext context, UserManager<AppUser> users) =>
+{
+    var user = await users.GetUserAsync(context.User);
+    if (user is null)
+    {
+        return Results.Ok(new CurrentUserResponse(false, null));
+    }
+
+    return Results.Ok(new CurrentUserResponse(true, await ToResponseAsync(user, users)));
+});
+
+var auth = app.MapGroup("/api/auth").AddEndpointFilter(ValidateCsrfAsync);
+auth.MapPost("/register", async (RegisterRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn) =>
+{
+    var name = request.Name?.Trim() ?? string.Empty;
+    var email = request.Email?.Trim() ?? string.Empty;
+    if (name.Length is < 2 or > 80 || email.Length is < 3 or > 254 || string.IsNullOrWhiteSpace(request.Password))
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["request"] = ["Проверьте имя, email и пароль."]
+        });
+    }
+
+    if (await users.FindByEmailAsync(email) is not null)
+    {
+        return Results.Conflict(new { message = "Аккаунт с таким email уже существует." });
+    }
+
+    var user = new AppUser { Name = name, Email = email, UserName = email, EmailConfirmed = true };
+    var created = await users.CreateAsync(user, request.Password);
+    if (!created.Succeeded)
+    {
+        return Results.ValidationProblem(ToErrors(created.Errors));
+    }
+
+    var roleResult = await users.AddToRoleAsync(user, "User");
+    if (!roleResult.Succeeded)
+    {
+        await users.DeleteAsync(user);
+        return Results.Problem("Не удалось назначить роль аккаунту.", statusCode: StatusCodes.Status500InternalServerError);
+    }
+
+    await signIn.SignInAsync(user, isPersistent: true);
+    return Results.Ok(new CurrentUserResponse(true, await ToResponseAsync(user, users)));
+});
+
+auth.MapPost("/login", async (LoginRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn) =>
+{
+    var email = request.Email?.Trim() ?? string.Empty;
+    var result = await signIn.PasswordSignInAsync(email, request.Password ?? string.Empty, isPersistent: true, lockoutOnFailure: true);
+    if (!result.Succeeded)
+    {
+        return Results.Json(new { message = "Неверный email или пароль." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    var user = await users.FindByEmailAsync(email);
+    return user is null
+        ? Results.Json(new { message = "Не удалось загрузить аккаунт." }, statusCode: StatusCodes.Status401Unauthorized)
+        : Results.Ok(new CurrentUserResponse(true, await ToResponseAsync(user, users)));
+});
+
+auth.MapPost("/logout", async (SignInManager<AppUser> signIn) =>
+{
+    await signIn.SignOutAsync();
+    return Results.NoContent();
+});
+
+app.MapGet("/api/admin/health", () => Results.Ok(new { status = "ok", role = "Admin" }))
+    .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
 app.Run();
+
+static async Task<UserResponse> ToResponseAsync(AppUser user, UserManager<AppUser> users)
+{
+    return new UserResponse(user.Name, user.Email ?? string.Empty, await users.IsInRoleAsync(user, "Admin"));
+}
+
+static Dictionary<string, string[]> ToErrors(IEnumerable<IdentityError> errors)
+{
+    return errors.GroupBy(error => error.Code)
+        .ToDictionary(group => group.Key, group => group.Select(error => error.Description).ToArray());
+}
+
+static async ValueTask<object?> ValidateCsrfAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+{
+    var antiforgery = context.HttpContext.RequestServices.GetRequiredService<IAntiforgery>();
+    try
+    {
+        await antiforgery.ValidateRequestAsync(context.HttpContext);
+    }
+    catch (AntiforgeryValidationException)
+    {
+        return Results.BadRequest(new { message = "CSRF-токен недействителен. Обновите страницу и повторите запрос." });
+    }
+
+    return await next(context);
+}
+
+static async Task SeedConfiguredAdminAsync(IConfiguration configuration, UserManager<AppUser> users)
+{
+    var email = configuration["Admin:Email"]?.Trim();
+    var password = configuration["Admin:Password"];
+    if (string.IsNullOrWhiteSpace(email) && string.IsNullOrWhiteSpace(password))
+    {
+        return;
+    }
+
+    if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+    {
+        throw new InvalidOperationException("Set both Admin:Email and Admin:Password to bootstrap the local administrator.");
+    }
+
+    var admin = await users.FindByEmailAsync(email);
+    if (admin is null)
+    {
+        admin = new AppUser
+        {
+            Name = configuration["Admin:Name"]?.Trim() is { Length: > 0 } name ? name : "Администратор",
+            Email = email,
+            UserName = email,
+            EmailConfirmed = true
+        };
+        var created = await users.CreateAsync(admin, password);
+        if (!created.Succeeded)
+        {
+            throw new InvalidOperationException($"Could not create configured admin: {string.Join("; ", created.Errors.Select(error => error.Description))}");
+        }
+    }
+
+    if (!await users.IsInRoleAsync(admin, "Admin"))
+    {
+        var added = await users.AddToRoleAsync(admin, "Admin");
+        if (!added.Succeeded)
+        {
+            throw new InvalidOperationException($"Could not assign the Admin role: {string.Join("; ", added.Errors.Select(error => error.Description))}");
+        }
+    }
+}
