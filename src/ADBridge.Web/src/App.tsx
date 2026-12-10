@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ArrowRight, ArrowUpRight, Check, CircleHelp, LockKeyhole, Menu, Radio, ShieldCheck, Sparkles, X } from 'lucide-react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+
+import PlacementExamples from './PlacementExamples'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '')
 
@@ -88,7 +90,7 @@ function ScrollToHash() {
       window.scrollTo(0, 0)
       return
     }
-    const timer = window.setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }), 80)
+    const timer = window.setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView(), 80)
     return () => window.clearTimeout(timer)
   }, [pathname, hash])
   return null
@@ -119,7 +121,23 @@ function Header() {
 }
 
 function Home() {
-  return <main>
+  const main = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const sections = main.current?.querySelectorAll('[data-reveal]')
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        entry.target.classList.add('is-revealed')
+        observer.unobserve(entry.target)
+      }
+    }, { threshold: 0.12 })
+
+    sections?.forEach(section => observer.observe(section))
+    return () => observer.disconnect()
+  }, [])
+
+  return <main className="landing" ref={main}>
     <section className="hero container" id="about">
       <div className="hero-copy">
         <div className="eyebrow"><span className="eyebrow-dot" />МАРКЕТПЛЕЙС РЕКЛАМНЫХ РАЗМЕЩЕНИЙ</div>
@@ -137,19 +155,16 @@ function Home() {
       <div className="hero-index"><span>01</span><span className="index-line"/><span>02</span></div>
     </section>
     <div className="value-ribbon container"><span>Выбирают обе стороны</span><span>Понятные условия</span><span>Подтверждение размещения</span></div>
-    <section className="why section container"><div className="section-heading"><div><div className="eyebrow">ПРОСТО И ПРОЗРАЧНО</div><h2>Почему выбирают <span>нас</span></h2></div><p>ADBridge помогает договориться о размещении, а затем зафиксировать результат.</p></div><div className="benefit-grid">
+    <section data-reveal className="why section container"><div className="section-heading"><div><div className="eyebrow">ПРОСТО И ПРОЗРАЧНО</div><h2>Почему выбирают <span>нас</span></h2></div><p>ADBridge помогает договориться о размещении, а затем зафиксировать результат.</p></div><div className="benefit-grid">
       <article className="benefit"><div className="benefit-icon"><Sparkles /></div><span>01</span><h3>Две стороны — одна площадка</h3><p>Рекламодатель ищет место, а автор или владелец площадки может представить своё.</p></article>
       <article className="benefit"><div className="benefit-icon"><ShieldCheck /></div><span>02</span><h3>Результат подтверждается</h3><p>Способ подтверждения зависит от формата: маршрут, материалы или статистика.</p></article>
       <article className="benefit"><div className="benefit-icon"><Radio /></div><span>03</span><h3>Понятный старт</h3><p>Создайте аккаунт и подготовьте рабочее пространство для своей стороны.</p></article>
       <article className="benefit"><div className="benefit-icon"><CircleHelp /></div><span>04</span><h3>Подходит разным командам</h3><p>Компании, частные лица и подрядчики используют один тип обычного аккаунта.</p></article>
     </div></section>
-    <section className="examples-section" id="examples"><div className="container examples-inner"><div className="section-heading"><div><div className="eyebrow">ГДЕ МОЖЕТ ПОЯВИТЬСЯ РЕКЛАМА</div><h2>Примеры <span>размещения</span></h2></div><p>Демонстрационные карточки показывают, как может выглядеть размещение. Данные и статистика вымышлены.</p></div><div className="example-grid">
-      <article className="example-card"><div className="example-visual"><img src="/images/example-creator.svg" alt="Демонстрационная интеграция блогера в посте"/><span className="example-number">01</span><span className="example-demo">ДЕМО</span></div><div className="example-content"><div className="example-meta"><span>БЛОГЕР · LIFESTYLE</span><span>АЛМАТЫ</span></div><h3>Истории о городе от @anna.makes</h3><p>«Нашла любимый кофе рядом с домом — забегайте в Qala Coffee на Абая».</p><div className="example-stats"><div><span>Формат</span><strong>Пост + сторис</strong></div><div><span>Охват, демо</span><strong>18 400</strong></div><div><span>Результат</span><strong><Check size={14}/> Публикация</strong></div></div></div></article>
-      <article className="example-card"><div className="example-visual"><img src="/images/example-bus.svg" alt="Демонстрационное размещение рекламы на городском автобусе"/><span className="example-number">02</span><span className="example-demo">ДЕМО</span></div><div className="example-content"><div className="example-meta"><span>ГОРОДСКОЙ ТРАНСПОРТ</span><span>АЛМАТЫ</span></div><h3>Город в движении с Qala Coffee</h3><p>Брендированная сторона автобуса на маршруте через центр города.</p><div className="example-stats"><div><span>Маршрут, демо</span><strong>№ 12 · Абая — Медеу</strong></div><div><span>Период</span><strong>14 дней</strong></div><div><span>Результат</span><strong><Check size={14}/> Маршрут</strong></div></div></div></article>
-    </div></div></section>
-    <section className="how section container" id="how"><div className="section-heading"><div><div className="eyebrow">ПОНЯТНЫЙ ПРОЦЕСС</div><h2>Как это <span>работает</span></h2></div><p>Сейчас доступна основа аккаунтов и рабочих страниц. Инструменты размещения будут добавляться постепенно.</p></div><div className="steps-grid"><article><span>01</span><h3>Создайте аккаунт</h3><p>Зарегистрируйтесь по имени, email и паролю.</p></article><article><span>02</span><h3>Подготовьте задачу</h3><p>Определите нужный формат и аудиторию.</p></article><article><span>03</span><h3>Подтвердите результат</h3><p>На следующих этапах появятся заявки и сделки.</p></article></div><Link className="button button-red how-cta" to="/register">Перейти к регистрации <ArrowRight size={16}/></Link></section>
-    <section className="faq-section" id="faq"><div className="container faq-inner"><div><div className="eyebrow">КОРОТКО О ГЛАВНОМ</div><h2>Часто задаваемые <span>вопросы</span></h2><p>ADBridge развивается поэтапно. Сейчас можно посмотреть примеры и создать аккаунт.</p></div><div className="faq-list"><details><summary>Кому подходит обычный аккаунт?</summary><p>Компаниям, частным лицам и подрядчикам — для всех используется один тип аккаунта.</p></details><details><summary>Можно ли уже публиковать площадки?</summary><p>Каталог и создание заявок запланированы на следующие этапы проекта.</p></details><details><summary>Примеры размещений настоящие?</summary><p>Нет. Все названия, охваты, маршруты и суммы на этой странице — демонстрационные.</p></details></div></div></section>
-    <section className="cta-section container"><div className="cta-box"><div className="cta-spark"><Sparkles /></div><div className="eyebrow">ВАШ СЛЕДУЮЩИЙ ШАГ</div><h2>Начните с рабочего<br/>пространства.</h2><Link className="button button-light" to="/register">Создать аккаунт <ArrowUpRight size={17}/></Link><span className="cta-decoration">A.</span></div></section>
+    <PlacementExamples />
+    <section data-reveal className="how section container" id="how"><div className="section-heading"><div><div className="eyebrow">ПОНЯТНЫЙ ПРОЦЕСС</div><h2>Как это <span>работает</span></h2></div><p>Сейчас доступна основа аккаунтов и рабочих страниц. Инструменты размещения будут добавляться постепенно.</p></div><div className="steps-grid"><article><span>01</span><h3>Создайте аккаунт</h3><p>Зарегистрируйтесь по имени, email и паролю.</p></article><article><span>02</span><h3>Подготовьте задачу</h3><p>Определите нужный формат и аудиторию.</p></article><article><span>03</span><h3>Подтвердите результат</h3><p>На следующих этапах появятся заявки и сделки.</p></article></div><Link className="button button-red how-cta" to="/register">Перейти к регистрации <ArrowRight size={16}/></Link></section>
+    <section data-reveal className="faq-section" id="faq"><div className="container faq-inner"><div><div className="eyebrow">КОРОТКО О ГЛАВНОМ</div><h2>Часто задаваемые <span>вопросы</span></h2><p>ADBridge развивается поэтапно. Сейчас можно посмотреть примеры и создать аккаунт.</p></div><div className="faq-list"><details><summary>Кому подходит обычный аккаунт?</summary><p>Компаниям, частным лицам и подрядчикам — для всех используется один тип аккаунта.</p></details><details><summary>Можно ли уже публиковать площадки?</summary><p>Каталог и создание заявок запланированы на следующие этапы проекта.</p></details><details><summary>Примеры размещений настоящие?</summary><p>Нет. Все названия, охваты, маршруты и суммы на этой странице — демонстрационные.</p></details></div></div></section>
+    <section data-reveal className="cta-section container"><div className="cta-box"><div className="cta-spark"><Sparkles /></div><div className="eyebrow">ВАШ СЛЕДУЮЩИЙ ШАГ</div><h2>Начните с рабочего<br/>пространства.</h2><Link className="button button-light" to="/register">Создать аккаунт <ArrowUpRight size={17}/></Link><span className="cta-decoration">A.</span></div></section>
   </main>
 }
 

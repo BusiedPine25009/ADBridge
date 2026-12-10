@@ -1,0 +1,230 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react'
+import './placement-examples.css'
+
+const examples = [
+  {
+    image: 'example-banner.jpg',
+    alt: 'Красный рекламный баннер с чашкой кофе на городской улице',
+    title: 'Рекламный баннер',
+    description: 'Печатный баннер Qala Coffee на оживлённом перекрёстке.',
+  },
+  {
+    image: 'example-bus.svg',
+    alt: 'Городской автобус с рекламой Qala Coffee на борту',
+    title: 'Городской автобус',
+    description: 'Реклама на борту автобуса, который ходит через центр Алматы.',
+  },
+  {
+    image: 'example-screen.jpg',
+    alt: 'Большой цифровой экран с рекламой кофе над входом на площадь',
+    title: 'Цифровой экран',
+    description: 'Рекламный ролик кофейни на LED-экране у городской площади.',
+  },
+  {
+    image: 'example-facade.jpg',
+    alt: 'Вертикальный рекламный макет на фасаде здания',
+    title: 'Фасад здания',
+    description: 'Вертикальный макет кофейни на стене здания вдоль пешеходной улицы.',
+  },
+  {
+    image: 'example-stop.jpg',
+    alt: 'Остановочный павильон со световой панелью с рекламой кофе',
+    title: 'Остановка',
+    description: 'Плакат с подсветкой в павильоне, где пассажиры ждут транспорт.',
+  },
+  {
+    image: 'example-car.jpg',
+    alt: 'Автомобиль доставки с красной рекламой кофейни на борту',
+    title: 'Брендированный автомобиль',
+    description: 'Оклейка автомобиля доставки, который ежедневно ездит по городу.',
+  },
+]
+
+function middlePosition(position: number, loop: number) {
+  return loop + ((position % loop) + loop) % loop
+}
+
+export default function PlacementExamples() {
+  const viewport = useRef<HTMLDivElement>(null)
+  const track = useRef<HTMLUListElement>(null)
+  const loopWidth = useRef(0)
+  const resumeAfter = useRef(0)
+  const [paused, setPaused] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setReducedMotion(preference.matches)
+    preference.addEventListener('change', update)
+    return () => preference.removeEventListener('change', update)
+  }, [])
+
+  useLayoutEffect(() => {
+    const scroller = viewport.current!
+    const cards = track.current!
+    if (reducedMotion) {
+      loopWidth.current = 0
+      return
+    }
+
+    const measure = () => {
+      const first = cards.children[0].getBoundingClientRect()
+      const nextSet = cards.children[examples.length].getBoundingClientRect()
+      const width = nextSet.left - first.left
+      if (width <= 0 || width === loopWidth.current) return
+      const previous = loopWidth.current
+      const progress = previous > 0 ? (scroller.scrollLeft % previous) / previous : 0
+      loopWidth.current = width
+      scroller.scrollLeft = width * (1 + progress)
+    }
+
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(scroller)
+    return () => observer.disconnect()
+  }, [reducedMotion])
+
+  useEffect(() => {
+    if (paused || reducedMotion) return
+    const scroller = viewport.current!
+    const strip = scroller.parentElement!
+    let frame = 0
+    let last: number | undefined
+    let remainder = 0
+    let inView = false
+    let hovering = window.matchMedia('(hover: hover)').matches && strip.matches(':hover')
+    let touching = false
+
+    const advance = (time: number) => {
+      const elapsed = Math.min(time - (last ?? time), 34)
+      last = time
+      const loop = loopWidth.current
+      if (loop && !hovering && !touching && !strip.querySelector(':focus-visible') && time >= resumeAfter.current) {
+        const distance = remainder + elapsed * 0.032
+        const pixels = Math.floor(distance)
+        remainder = distance - pixels
+        if (pixels > 0) {
+          const next = scroller.scrollLeft + pixels
+          // The surrounding copies give us an identical position on either side of the seam.
+          scroller.scrollLeft = next < loop || next >= 2 * loop ? middlePosition(next, loop) : next
+        }
+      }
+      frame = requestAnimationFrame(advance)
+    }
+
+    const schedule = () => {
+      cancelAnimationFrame(frame)
+      last = undefined
+      if (inView && !document.hidden) frame = requestAnimationFrame(advance)
+    }
+
+    const enter = (event: PointerEvent) => { if (event.pointerType === 'mouse') hovering = true }
+    const leave = () => { hovering = false }
+    const touchStart = () => { touching = true }
+    const touchEnd = (event: TouchEvent) => {
+      if (event.touches.length) return
+      touching = false
+      resumeAfter.current = performance.now() + 1500
+    }
+    const wheel = (event: WheelEvent) => {
+      if (event.deltaX || event.shiftKey) resumeAfter.current = performance.now() + 1000
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting
+      schedule()
+    })
+    observer.observe(scroller)
+    document.addEventListener('visibilitychange', schedule)
+    strip.addEventListener('pointerenter', enter)
+    strip.addEventListener('pointerleave', leave)
+    scroller.addEventListener('touchstart', touchStart, { passive: true })
+    scroller.addEventListener('touchend', touchEnd, { passive: true })
+    scroller.addEventListener('touchcancel', touchEnd, { passive: true })
+    scroller.addEventListener('wheel', wheel, { passive: true })
+
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', schedule)
+      strip.removeEventListener('pointerenter', enter)
+      strip.removeEventListener('pointerleave', leave)
+      scroller.removeEventListener('touchstart', touchStart)
+      scroller.removeEventListener('touchend', touchEnd)
+      scroller.removeEventListener('touchcancel', touchEnd)
+      scroller.removeEventListener('wheel', wheel)
+    }
+  }, [paused, reducedMotion])
+
+  const move = (direction: -1 | 1) => {
+    const scroller = viewport.current!
+    const cards = track.current!
+    const stride = cards.children[1].getBoundingClientRect().left - cards.children[0].getBoundingClientRect().left
+    const loop = loopWidth.current
+    const start = loop ? middlePosition(scroller.scrollLeft, loop) : scroller.scrollLeft
+    const position = start / stride
+    const index = direction > 0 ? Math.floor(position + 0.03) + 1 : Math.ceil(position - 0.03) - 1
+    resumeAfter.current = performance.now() + 1200
+    if (loop && start !== scroller.scrollLeft) scroller.scrollLeft = start
+    scroller.scrollTo({ left: index * stride, behavior: reducedMotion ? 'auto' : 'smooth' })
+  }
+
+  const sets = reducedMotion ? [0] : [-1, 0, 1]
+  return (
+    <section className="examples-section" id="examples" aria-labelledby="examples-title">
+      <div className="container">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">ГДЕ МОЖЕТ ПОЯВИТЬСЯ РЕКЛАМА</div>
+            <h2 id="examples-title">Примеры <span>размещения</span></h2>
+          </div>
+          <p>Шесть форматов городской рекламы на примере вымышленной кампании кофейни Qala Coffee.</p>
+        </div>
+        <div className="placement-strip">
+          <div className="placement-controls">
+            {!reducedMotion && (
+              <button type="button" onClick={() => setPaused(!paused)}>
+                {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+                {paused ? 'Продолжить' : 'Пауза'}
+              </button>
+            )}
+            <button type="button" onClick={() => move(-1)} aria-label="Предыдущий пример">
+              <ArrowLeft size={19} aria-hidden="true" />
+            </button>
+            <button type="button" onClick={() => move(1)} aria-label="Следующий пример">
+              <ArrowRight size={19} aria-hidden="true" />
+            </button>
+          </div>
+          <div
+            className="placement-viewport"
+            role="region"
+            aria-label="Лента примеров размещения"
+            tabIndex={0}
+            ref={viewport}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+              event.preventDefault()
+              move(event.key === 'ArrowLeft' ? -1 : 1)
+            }}
+          >
+            <ul className="placement-track" role="list" ref={track}>
+              {sets.flatMap(set => examples.map(example => (
+                <li className="placement-card" key={set + example.image} aria-hidden={set !== 0 || undefined}>
+                  <img src={'/images/' + example.image} alt={set === 0 ? example.alt : ''} decoding="async" />
+                  <div className="placement-card-copy">
+                    <span>ДЕМО</span>
+                    <h3>{example.title}</h3>
+                    <p>{example.description}</p>
+                  </div>
+                </li>
+              )))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}

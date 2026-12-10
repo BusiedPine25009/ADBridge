@@ -5,7 +5,8 @@ node_modules/
 !.env.example
 **/bin/
 **/obj/
-data/
+data/*
+!/src/ADBridge.Api/Data/*.cs
 *.db
 *.db-shm
 *.db-wal

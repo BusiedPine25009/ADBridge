@@ -1,0 +1,104 @@
+.placement-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.placement-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #66625e;
+  border-radius: 7px;
+  background: #323230;
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.placement-controls button:hover {
+  background: #4a4845;
+}
+
+.placement-controls button:focus-visible,
+.placement-viewport:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+
+.placement-viewport {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border-radius: 13px;
+  scrollbar-color: #77736e #252524;
+  scrollbar-width: thin;
+}
+
+.placement-track {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0 0 10px;
+  list-style: none;
+}
+
+.placement-card {
+  flex: 0 0 calc((100% - 32px) / 3);
+  min-width: 0;
+  overflow: hidden;
+  background: white;
+  color: var(--ink);
+  border-radius: 13px;
+}
+
+.placement-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: contain;
+  background: #e6e8e3;
+}
+
+.placement-card-copy {
+  padding: 17px 19px 20px;
+}
+
+.placement-card-copy span {
+  display: inline-block;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: #fff0ef;
+  color: var(--red);
+  font: 500 10px 'DM Mono', monospace;
+}
+
+.placement-card-copy h3 {
+  margin: 10px 0 6px;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.placement-card-copy p {
+  margin: 0;
+  color: #635f59;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 950px) {
+  .placement-card {
+    flex-basis: calc((100% - 16px) / 2);
+  }
+}
+
+@media (max-width: 580px) {
+  .placement-card {
+    flex-basis: min(87%, 400px);
+  }
+}
