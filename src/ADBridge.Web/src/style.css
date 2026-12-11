@@ -26,3 +26,35 @@
   .button { transition: none; }
   .button:hover { transform: none; }
 }
+
+.site-footer {
+  border-top: 1px solid #ddd9d4;
+  background: #efedea;
+  color: var(--ink);
+}
+
+.site-footer-grid {
+  display: grid;
+  grid-template-columns: 1.7fr 1fr 1fr;
+  gap: 26px;
+  padding: 35px 0 28px;
+}
+
+.site-footer-brand p {
+  max-width: 290px;
+  color: #645f59;
+  line-height: 1.6;
+  font-size: 14px;
+}
+
+.site-footer nav { display: grid; justify-items: start; align-content: start; gap: 9px; }
+.site-footer nav h2 { font-size: 14px; margin: 3px 0; }
+.site-footer nav a { color: #4c4640; font-size: 14px; }
+.site-footer nav a:hover, .site-footer nav a:focus-visible { color: var(--red); }
+.site-footer-copyright { padding: 16px 0; margin: 0; border-top: 1px solid #d9d4ce; color: #625b55; font-size: 13px; }
+.faq-inner .records-back { margin-bottom: 0; }
+
+@media (max-width: 640px) {
+  .site-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; }
+  .site-footer-brand { grid-column: 1 / -1; }
+}

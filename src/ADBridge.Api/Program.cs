@@ -1,13 +1,26 @@
 using System.Security.Claims;
 using ADBridge.Api.Contracts;
 using ADBridge.Api.Data;
+using ADBridge.Api.Development;
+using ADBridge.Api.Workspace;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
-var builder = WebApplication.CreateBuilder(args);
+var seedDemo = args.SequenceEqual(["--seed-demo"]);
+var builder = WebApplication.CreateBuilder(seedDemo ? [] : args);
+if (seedDemo)
+{
+    if (!builder.Environment.IsDevelopment())
+    {
+        Console.Error.WriteLine("Демо-аккаунты можно подготовить только в режиме Development.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    builder.Logging.ClearProviders();
+}
 
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? "Data Source=./data/adbridge.db";
@@ -73,7 +86,7 @@ builder.Services.AddCors(options =>
         .AllowCredentials());
 });
 
-var app = builder.Build();
+await using var app = builder.Build();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
@@ -91,6 +104,20 @@ await using (var scope = app.Services.CreateAsyncScope())
                 throw new InvalidOperationException($"Could not create the {role} role: {string.Join("; ", created.Errors.Select(error => error.Description))}");
             }
         }
+    }
+
+    if (seedDemo)
+    {
+        try
+        {
+            await DemoSeed.RunAsync(scope.ServiceProvider);
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error is InvalidOperationException ? error.Message : "Не удалось подготовить демо-данные.");
+            Environment.ExitCode = 1;
+        }
+        return;
     }
 
     await SeedConfiguredAdminAsync(
@@ -186,6 +213,10 @@ auth.MapPost("/logout", async (SignInManager<AppUser> signIn) =>
 app.MapGet("/api/admin/health", () => Results.Ok(new { status = "ok", role = "Admin" }))
     .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
+var workspace = app.MapGroup("/api").RequireAuthorization();
+workspace.MapWorkspaceReads();
+workspace.MapGroup("").AddEndpointFilter(ValidateCsrfAsync).MapWorkspaceWrites();
+
 app.Run();
 
 static async Task<UserResponse> ToResponseAsync(AppUser user, UserManager<AppUser> users)
@@ -208,7 +239,7 @@ static async ValueTask<object?> ValidateCsrfAsync(EndpointFilterInvocationContex
     }
     catch (AntiforgeryValidationException)
     {
-        return Results.BadRequest(new { message = "CSRF-токен недействителен. Обновите страницу и повторите запрос." });
+        return Results.BadRequest(new { code = "csrf_invalid", message = "CSRF-токен недействителен. Обновите страницу и повторите запрос." });
     }
 
     return await next(context);

@@ -1,0 +1,171 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, ChevronDown, ClipboardList, LayoutGrid, LogOut, Menu, PanelsTopLeft, ShieldCheck, UserRound, X } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import './work-layout.css'
+
+export type WorkspaceUser = { name: string; email: string; isAdmin: boolean }
+
+const sections = [
+  { path: '/app', label: 'Обзор', icon: LayoutGrid },
+  { path: '/catalog', label: 'Каталог площадок', icon: PanelsTopLeft },
+  { path: '/requests', label: 'Мои заявки', icon: ClipboardList },
+  { path: '/account', label: 'Личный кабинет', icon: UserRound },
+]
+const adminSection = { path: '/admin', label: 'Админка', icon: ShieldCheck }
+
+function pageTitle(pathname: string) {
+  const [, section, id, action] = pathname.split('/')
+  if (section === 'catalog' && id) {
+    return id === 'new' ? 'Добавить площадку' : action === 'edit' ? 'Редактировать площадку' : 'Карточка площадки'
+  }
+  if (section === 'requests' && id) {
+    return id === 'new' ? 'Создать заявку' : action === 'edit' ? 'Редактировать заявку' : 'Карточка заявки'
+  }
+  return [...sections, adminSection].find(item => item.path === '/' + section)?.label ?? 'Рабочее пространство'
+}
+
+export function WorkspaceAvatar({ name }: { name: string }) {
+  const words = name.match(/[\p{L}\p{N}]+/gu) ?? []
+  const initials = words.slice(0, 2).map(part => Array.from(part)[0]).join('')
+  return <span className="work-avatar" aria-hidden="true">{initials.toLocaleUpperCase('ru') || 'A'}</span>
+}
+
+function WorkspaceNav({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate?: () => void }) {
+  function link({ path, label, icon: Icon }: typeof sections[number]) {
+    return <NavLink key={path} to={path} end={path === '/app'} onClick={onNavigate}>
+      <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
+      <span>{label}</span>
+    </NavLink>
+  }
+
+  return <nav className="work-nav" aria-label="Рабочая навигация">
+    <div className="work-nav-group">
+      <p>Рабочее пространство</p>
+      {sections.map(link)}
+    </div>
+    {isAdmin && <div className="work-nav-group">
+      <p>Управление</p>
+      {link(adminSection)}
+    </div>}
+  </nav>
+}
+
+function WorkspaceBrand({ onNavigate }: { onNavigate?: () => void }) {
+  return <Link className="work-brand" to="/app" aria-label="ADBridge — рабочий обзор" onClick={onNavigate}>
+    <span aria-hidden="true">A<span>.</span></span>
+    <strong>ADBridge</strong>
+  </Link>
+}
+
+function AccountMenu({ user, logout }: { user: WorkspaceUser; logout: () => Promise<void> }) {
+  const menu = useRef<HTMLDetailsElement>(null)
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (menu.current) menu.current.open = false
+  }, [pathname])
+
+  useEffect(() => {
+    function clickAway(event: PointerEvent) {
+      const element = menu.current
+      if (element?.open && event.target instanceof Node && !element.contains(event.target)) element.open = false
+    }
+    document.addEventListener('pointerdown', clickAway)
+    return () => document.removeEventListener('pointerdown', clickAway)
+  }, [])
+
+  async function signOut() {
+    setBusy(true)
+    setError('')
+    try {
+      await logout()
+      navigate('/', { replace: true })
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Не удалось выйти. Повторите попытку.')
+      setBusy(false)
+    }
+  }
+
+  return <details className="work-account" ref={menu}
+    onBlur={event => {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+    }}
+    onKeyDown={event => {
+      if (event.key !== 'Escape' || !event.currentTarget.open) return
+      event.currentTarget.open = false
+      event.currentTarget.querySelector('summary')?.focus()
+    }}>
+    <summary aria-label="Меню аккаунта">
+      <WorkspaceAvatar name={user.name} />
+      <span className="work-account-name">{user.name}</span>
+      <ChevronDown size={15} aria-hidden="true" />
+    </summary>
+    <div className="work-account-panel">
+      <div className="work-account-identity"><strong>{user.name}</strong><span>{user.email}</span></div>
+      <Link to="/account" onClick={() => { if (menu.current) menu.current.open = false }}>
+        <UserRound size={17} aria-hidden="true" />Личный кабинет
+      </Link>
+      <button type="button" disabled={busy} onClick={() => void signOut()}>
+        <LogOut size={17} aria-hidden="true" />{busy ? 'Выходим…' : 'Выйти'}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  </details>
+}
+
+export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logout: () => Promise<void> }) {
+  const { pathname } = useLocation()
+  const drawer = useRef<HTMLDialogElement>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const closeDrawer = () => drawer.current?.close()
+
+  useEffect(() => { drawer.current?.close() }, [pathname])
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 901px)')
+    const onResize = () => { if (desktop.matches) drawer.current?.close() }
+    desktop.addEventListener('change', onResize)
+    return () => desktop.removeEventListener('change', onResize)
+  }, [])
+
+  return <div className="work-layout">
+    <a className="work-skip" href="#work-main">К содержанию</a>
+    <aside className="work-sidebar">
+      <WorkspaceBrand />
+      <WorkspaceNav isAdmin={user.isAdmin} />
+    </aside>
+    <div className="work-body">
+      <header className="work-topbar">
+        <div className="work-topbar-title">
+          <button type="button" className="work-menu-button" aria-label="Открыть рабочее меню"
+            aria-expanded={menuOpen} aria-controls="work-drawer" onClick={() => {
+              drawer.current?.showModal()
+              setMenuOpen(true)
+            }}><Menu size={21} aria-hidden="true" /></button>
+          <span>{pageTitle(pathname)}</span>
+        </div>
+        <div className="work-topbar-actions">
+          <Link to="/" className="work-public-link">О платформе <ArrowUpRight size={16} aria-hidden="true" /></Link>
+          <AccountMenu user={user} logout={logout} />
+        </div>
+      </header>
+      <div className="work-content" id="work-main" tabIndex={-1}><Outlet /></div>
+    </div>
+    <dialog ref={drawer} id="work-drawer" className="work-drawer" aria-label="Рабочее меню"
+      onClose={() => setMenuOpen(false)}
+      onClick={event => { if (event.target === event.currentTarget) closeDrawer() }}>
+      <div className="work-drawer-panel">
+        <div className="work-drawer-heading">
+          <WorkspaceBrand onNavigate={closeDrawer} />
+          <button type="button" className="work-menu-button" onClick={closeDrawer} aria-label="Закрыть рабочее меню">
+            <X size={21} aria-hidden="true" />
+          </button>
+        </div>
+        <WorkspaceNav isAdmin={user.isAdmin} onNavigate={closeDrawer} />
+      </div>
+    </dialog>
+  </div>
+}
