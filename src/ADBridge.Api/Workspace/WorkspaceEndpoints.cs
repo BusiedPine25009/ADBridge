@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ADBridge.Api.Data;
+using ADBridge.Api.Matching;
 using Microsoft.EntityFrameworkCore;
 
 namespace ADBridge.Api.Workspace;
@@ -8,7 +9,7 @@ public static class WorkspaceEndpoints
 {
     private static readonly Dictionary<string, string> Formats = new()
     {
-        ["blogger"] = "Блогеры",
+        ["blogger"] = "Блогер",
         ["banner"] = "Рекламный баннер",
         ["bus"] = "Городской автобус",
         ["screen"] = "Цифровой экран",
@@ -19,15 +20,19 @@ public static class WorkspaceEndpoints
 
     public static void MapWorkspaceReads(this RouteGroupBuilder group)
     {
+        group.MapTradingReads();
         group.MapGet("/placement-formats", () => Formats);
+        group.MapGet("/request-geography", () => new { country = RequestGeography.Kazakhstan, cities = RequestGeography.Cities });
         group.MapGet("/placements", ListPlacements);
         group.MapGet("/placements/{id:guid}", GetPlacement);
         group.MapGet("/ad-requests", ListRequests);
         group.MapGet("/ad-requests/{id:guid}", GetRequest);
+        group.MapGet("/ad-requests/{id:guid}/matches", MatchPlacements);
     }
 
     public static void MapWorkspaceWrites(this RouteGroupBuilder group)
     {
+        group.MapTradingWrites();
         group.MapPost("/placements", CreatePlacement);
         group.MapPut("/placements/{id:guid}", UpdatePlacement);
         group.MapPut("/placements/{id:guid}/publication", SetPublication);
@@ -156,6 +161,88 @@ public static class WorkspaceEndpoints
         return item is null ? Missing() : Results.Ok(RequestView(item));
     }
 
+    private static async Task<IResult> MatchPlacements(
+        Guid id, AppDbContext db, ClaimsPrincipal user, PlacementMatcher matcher, CancellationToken ct)
+    {
+        var owner = Owner(user);
+        var request = await db.AdRequests.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner, ct);
+        if (request is null) return Missing();
+
+        const int limit = 30;
+        var candidates = await db.Placements.AsNoTracking().Where(item => item.IsPublished).ToListAsync(ct);
+        var byId = candidates.ToDictionary(item => item.Id);
+        var cityKey = RequestGeography.CityName(request.City)?.ToUpperInvariant();
+        var countryKey = RequestGeography.CountryName(request.Country)?.ToUpperInvariant();
+        int? days = request.StartDate is { } start && request.EndDate is { } end
+            ? end.DayNumber - start.DayNumber + 1 : null;
+        var input = new MatcherInput(
+            new MatcherRequest(cityKey, countryKey, request.Format, request.BudgetKzt, days),
+            candidates.Select(item => new MatcherPlacement(item.Id, PlacementCityKey(item), item.Format,
+                item.PriceKzt, "estimate", null, null)).ToArray(), limit);
+
+        try
+        {
+            var matches = await matcher.RunAsync(input, ct);
+            var seen = new HashSet<Guid>();
+            var items = new List<PlacementMatch>();
+            if (matches.Length > limit) throw InvalidMatch();
+            foreach (var match in matches)
+            {
+                if (match is null || !seen.Add(match.Id) || !byId.TryGetValue(match.Id, out var item)
+                    || (cityKey is not null && PlacementCityKey(item) != cityKey)
+                    || (request.Format is not null && item.Format != request.Format))
+                    throw InvalidMatch();
+
+                var reasons = new List<string>();
+                var messages = new List<string>();
+                if (cityKey is not null)
+                {
+                    reasons.Add("same_city");
+                    messages.Add("Совпадает город.");
+                }
+                if (request.Format is not null)
+                {
+                    reasons.Add("same_format");
+                    messages.Add("Совпадает формат.");
+                }
+                if (countryKey is not null)
+                {
+                    var blogger = item.Format == "blogger";
+                    reasons.Add(blogger ? "audience_country_unknown" : "country_unknown");
+                    messages.Add(blogger ? "Страну аудитории нужно уточнить." : "Страну размещения нужно уточнить.");
+                }
+                reasons.Add("price_estimate");
+                if (match.Reasons is null || !match.Reasons.SequenceEqual(reasons)) throw InvalidMatch();
+                messages.Add(request.BudgetKzt is null
+                    ? "Итоговую стоимость нужно уточнить." : "Цена ориентировочная. Соответствие бюджету нужно уточнить.");
+
+                items.Add(new PlacementMatch(item.Id, item.Title, item.City,
+                    Formats.GetValueOrDefault(item.Format, item.Format), item.PriceKzt,
+                    "Ориентировочная цена", string.Join(' ', messages), item.OwnerId != owner && !request.IsCancelled));
+            }
+
+            return Results.Ok(new
+            {
+                requestTitle = request.Title,
+                startDate = request.StartDate,
+                endDate = request.EndDate,
+                noFilters = cityKey is null && countryKey is null && request.Format is null && request.BudgetKzt is null,
+                limit,
+                availabilityNote = "Доступность и условия размещения нужно уточнить у владельца площадки.",
+                items
+            });
+        }
+        catch (MatcherException error)
+        {
+            return Results.Json(new { message = error.Message }, statusCode: error.TimedOut ? 504 : 502);
+        }
+    }
+
+    private static string PlacementCityKey(Placement item) =>
+        RequestGeography.CityName(item.City)?.ToUpperInvariant() ?? item.CityKey;
+
+    private static MatcherException InvalidMatch() => new("Модуль вернул недопустимый результат подбора.");
+
     private static async Task<IResult> CreateRequest(
         RequestInput input, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
     {
@@ -168,10 +255,11 @@ public static class WorkspaceEndpoints
             Title = fields.Title,
             Description = fields.Description,
             City = fields.City,
+            Country = fields.Country,
             Format = fields.Format,
             BudgetKzt = input.BudgetKzt,
-            StartDate = input.StartDate!.Value,
-            EndDate = input.EndDate!.Value,
+            StartDate = input.StartDate,
+            EndDate = input.EndDate,
             CreatedAtUtc = DateTime.UtcNow
         };
         db.AdRequests.Add(item);
@@ -192,9 +280,10 @@ public static class WorkspaceEndpoints
                 .SetProperty(item => item.Description, fields.Description)
                 .SetProperty(item => item.City, fields.City)
                 .SetProperty(item => item.Format, fields.Format)
+                .SetProperty(item => item.Country, fields.Country)
                 .SetProperty(item => item.BudgetKzt, input.BudgetKzt)
-                .SetProperty(item => item.StartDate, input.StartDate!.Value)
-                .SetProperty(item => item.EndDate, input.EndDate!.Value), ct);
+                .SetProperty(item => item.StartDate, input.StartDate)
+                .SetProperty(item => item.EndDate, input.EndDate), ct);
         if (count > 0) return Results.NoContent();
         return await db.AdRequests.AnyAsync(item => item.Id == id && item.OwnerId == owner, ct)
             ? Results.Conflict(new { message = "Отменённую заявку нельзя редактировать." })
@@ -216,15 +305,25 @@ public static class WorkspaceEndpoints
             : Missing();
     }
 
-    private static Fields RequestFields(RequestInput input)
+    private static RequestValues RequestFields(RequestInput input)
     {
-        var fields = ReadFields(input.Title, input.Description, input.City, input.Format, input.BudgetKzt, "budgetKzt");
-        if (input.StartDate is null || input.EndDate is null || input.EndDate < input.StartDate)
-        {
-            fields.Errors["period"] = ["Укажите обе даты. Дата окончания должна быть не раньше даты начала."];
-        }
+        var fields = new RequestValues(input.Title?.Trim() ?? "", OptionalText(input.Description),
+            RequestGeography.CityName(input.City), RequestGeography.CountryName(input.Country),
+            OptionalText(input.Format), new());
+        if (fields.Title.Length is < 1 or > 120) fields.Errors["title"] = ["Укажите название длиной до 120 символов."];
+        if (fields.Description?.Length > 3000) fields.Errors["description"] = ["Укажите описание длиной до 3000 символов."];
+        if (fields.City?.Length > 80) fields.Errors["city"] = ["Укажите город длиной до 80 символов."];
+        if (fields.Country?.Length > 80) fields.Errors["country"] = ["Укажите страну длиной до 80 символов."];
+        if (fields.Format is not null && !Formats.ContainsKey(fields.Format))
+            fields.Errors["format"] = ["Выберите формат из списка."];
+        if (input.BudgetKzt is < 1 or > 9_007_199_254_740_991)
+            fields.Errors["budgetKzt"] = ["Укажите целую положительную сумму в тенге (до 9 007 199 254 740 991)."];
+        if (input.EndDate < input.StartDate)
+            fields.Errors["period"] = ["Дата окончания должна быть не раньше даты начала."];
         return fields;
     }
+
+    private static string? OptionalText(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static Fields ReadFields(
         string? title, string? description, string? city, string? format, long amount, string amountKey)
@@ -246,12 +345,14 @@ public static class WorkspaceEndpoints
         new(item.Id, item.Title, item.Description, item.City, item.Format, item.PriceKzt, item.IsPublished, item.OwnerId == owner);
 
     private static RequestResponse RequestView(AdRequest item) =>
-        new(item.Id, item.Title, item.Description, item.City, item.Format, item.BudgetKzt, item.StartDate, item.EndDate, item.IsCancelled);
+        new(item.Id, item.Title, item.Description, item.City, item.Country, item.Format, item.BudgetKzt, item.StartDate, item.EndDate, item.IsCancelled);
 
+    private sealed record PlacementMatch(Guid Id, string Title, string City, string Format, long PriceKzt, string PriceLabel, string Explanation, bool CanOffer);
     private sealed record Fields(string Title, string Description, string City, string Format, Dictionary<string, string[]> Errors);
     private sealed record PlacementInput(string? Title, string? Description, string? City, string? Format, long PriceKzt);
     private sealed record PublicationInput(bool? IsPublished);
-    private sealed record RequestInput(string? Title, string? Description, string? City, string? Format, long BudgetKzt, DateOnly? StartDate, DateOnly? EndDate);
+    private sealed record RequestValues(string Title, string? Description, string? City, string? Country, string? Format, Dictionary<string, string[]> Errors);
+    private sealed record RequestInput(string? Title, string? Description, string? City, string? Country, string? Format, long? BudgetKzt, DateOnly? StartDate, DateOnly? EndDate);
     private sealed record PlacementResponse(Guid Id, string Title, string Description, string City, string Format, long PriceKzt, bool IsPublished, bool IsMine);
-    private sealed record RequestResponse(Guid Id, string Title, string Description, string City, string Format, long BudgetKzt, DateOnly StartDate, DateOnly EndDate, bool IsCancelled);
+    private sealed record RequestResponse(Guid Id, string Title, string? Description, string? City, string? Country, string? Format, long? BudgetKzt, DateOnly? StartDate, DateOnly? EndDate, bool IsCancelled);
 }

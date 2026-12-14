@@ -2,6 +2,7 @@ using System.Security.Claims;
 using ADBridge.Api.Contracts;
 using ADBridge.Api.Data;
 using ADBridge.Api.Development;
+using ADBridge.Api.Matching;
 using ADBridge.Api.Workspace;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
@@ -31,6 +32,7 @@ if (!string.Equals(sqliteSettings.DataSource, ":memory:", StringComparison.Ordin
 }
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
+builder.Services.AddSingleton<PlacementMatcher>();
 builder.Services
     .AddIdentityCore<AppUser>(options =>
     {

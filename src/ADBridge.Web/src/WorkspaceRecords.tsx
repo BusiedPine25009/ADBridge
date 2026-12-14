@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { ArrowLeft, ArrowUpRight, Plus, Search } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest } from './api'
+import RequestCityFields from './RequestCityFields'
+import type { Geography } from './RequestCityFields'
 import './workspace-records.css'
 
-type BaseRecord = { id: string; title: string; description: string; city: string; format: string }
-type Placement = BaseRecord & { priceKzt: number; isPublished: boolean; isMine: boolean }
-export type AdRequest = BaseRecord & { budgetKzt: number; startDate: string; endDate: string; isCancelled: boolean }
+type BaseRecord = { id: string; title: string }
+export type Placement = BaseRecord & { description: string; city: string; format: string; priceKzt: number; isPublished: boolean; isMine: boolean }
+export type AdRequest = BaseRecord & {
+  description: string | null; city: string | null; country: string | null; format: string | null
+  budgetKzt: number | null; startDate: string | null; endDate: string | null; isCancelled: boolean
+}
 type RecordKind = 'placement' | 'request'
 type Formats = Record<string, string>
 export type Catalog = { items: Placement[]; cities: string[] }
@@ -20,6 +25,15 @@ const config = {
 const tenge = new Intl.NumberFormat('ru', { maximumFractionDigits: 0 })
 const dates = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const formatDate = (date: string) => dates.format(new Date(date))
+export function formatPeriod(start: string | null, end: string | null) {
+  if (start && end) return formatDate(start) + ' — ' + formatDate(end)
+  if (start) return 'С ' + formatDate(start)
+  if (end) return 'По ' + formatDate(end)
+  return 'По договорённости'
+}
+
+export const formatMoney = (amount: number | null) => amount === null ? 'По договорённости' : tenge.format(amount) + ' ₸'
+
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Не удалось выполнить запрос.'
 
 export function useApiData<T>(path: string | null) {
@@ -40,11 +54,12 @@ export function useApiData<T>(path: string | null) {
   return { state, reload: () => setVersion(current => current + 1) }
 }
 
-export function DataState<T>({ query, children }: {
+export function DataState<T>({ query, children, loadingLabel = 'Загружаем данные…' }: {
   query: { state: LoadState<T>; reload: () => void }
   children: (data: T) => ReactNode
+  loadingLabel?: string
 }) {
-  if (query.state.status === 'loading') return <p className="record-message" role="status">Загружаем данные…</p>
+  if (query.state.status === 'loading') return <p className="record-message" role="status">{loadingLabel}</p>
   if (query.state.status === 'error') {
     return <div className="record-message" role="alert">
       <p>{query.state.message}</p>
@@ -147,6 +162,7 @@ export function RequestList({ items, title, action }: {
   title: string
   action?: ReactNode
 }) {
+  const formats = useApiData<Formats>('/api/placement-formats').state
   return <section className="work-panel work-request-list" aria-label={title}>
     <div className="work-panel-heading"><h2>{title}</h2>{action}</div>
     {items.length ? <table>
@@ -154,16 +170,16 @@ export function RequestList({ items, title, action }: {
       <tbody>{items.map(item => <tr key={item.id}>
         <th scope="row"><Link className="work-request-title" to={'/requests/' + item.id}>
           {item.title} <ArrowUpRight size={16} aria-hidden="true" />
-        </Link><span className="work-request-city">{item.city}</span></th>
+        </Link><span className="work-request-city">{item.city ?? 'Любой город'}{item.country && ' · ' + item.country} · {item.format ? (formats.status === 'ready' ? formats.data[item.format] : 'Формат указан') : 'Любой формат'}</span></th>
         <td data-label="Статус"><span className={'work-status-pill' + (item.isCancelled ? '' : ' work-status-active')}>
           {item.isCancelled ? 'Отменена' : 'Активна'}
         </span></td>
-        <td data-label="Бюджет" className="work-request-budget">{tenge.format(item.budgetKzt)} ₸</td>
-        <td data-label="Период размещения">{formatDate(item.startDate)} — {formatDate(item.endDate)}</td>
+        <td data-label="Бюджет" className="work-request-budget">{formatMoney(item.budgetKzt)}</td>
+        <td data-label="Период размещения">{formatPeriod(item.startDate, item.endDate)}</td>
       </tr>)}</tbody>
     </table> : <div className="work-empty">
       <h3>У вас пока нет рекламных заявок</h3>
-      <p>Укажите город, формат, бюджет и даты первой кампании.</p>
+      <p>Для первой заявки достаточно названия кампании.</p>
       <Link className="work-text-link" to="/requests/new">Создать заявку <ArrowUpRight size={15} aria-hidden="true" /></Link>
     </div>}
   </section>
@@ -214,26 +230,29 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
       const canEdit = isPlacement ? item.isMine : !item.isCancelled
       return <>
         <div className="work-page-heading records-heading"><div>
-          <p className="record-meta">{item.city} · {items[item.format] ?? item.format}</p>
+          <p className="record-meta">{item.city ?? 'Любой город'}{!isPlacement && item.country && ' · ' + item.country} · {item.format ? items[item.format] ?? item.format : 'Любой формат'}</p>
           <h1>{item.title}</h1>
         </div></div>
         <div className="record-detail">
           <dl className="record-values">
             <div><dt>{isPlacement ? 'Ориентировочная цена' : 'Бюджет'}</dt>
-              <dd>{tenge.format(isPlacement ? item.priceKzt : item.budgetKzt)} ₸</dd></div>
-            {!isPlacement && <div><dt>Период размещения</dt><dd>{formatDate(item.startDate)} — {formatDate(item.endDate)}</dd></div>}
+              <dd>{formatMoney(isPlacement ? item.priceKzt : item.budgetKzt)}</dd></div>
+            {!isPlacement && <div><dt>Период размещения</dt><dd>{formatPeriod(item.startDate, item.endDate)}</dd></div>}
             <div><dt>Статус</dt><dd>{isPlacement
               ? item.isPublished ? 'Опубликована' : 'Снята с публикации'
               : item.isCancelled ? 'Отменена' : 'Активна'}</dd></div>
           </dl>
-          <h2>Описание</h2><p className="record-description">{item.description}</p>
+          {item.description && <><h2>Описание</h2><p className="record-description">{item.description}</p></>}
           {action.error && <p className="form-error" role="alert">{action.error}</p>}
-          {canEdit && <div className="record-actions">
-            <Link className="button button-red" to={route + '/' + item.id + '/edit'}>{edit}</Link>
+          {(canEdit || !isPlacement) && <div className="record-actions">
+            {!isPlacement && <Link className="button button-red" to={route + '/' + item.id + '/matches'}>
+              <SlidersHorizontal size={16} aria-hidden="true" />Подобрать площадки
+            </Link>}
+            {canEdit && <Link className={'button ' + (isPlacement ? 'button-red' : 'button-outline')} to={route + '/' + item.id + '/edit'}>{edit}</Link>}
             {isPlacement && <button type="button" className="button button-outline" disabled={action.busy} onClick={() => void changeStatus(item)}>
               {item.isPublished ? 'Снять с публикации' : 'Опубликовать'}
             </button>}
-            {!isPlacement && !confirmCancel && <button type="button" className="button button-outline" onClick={() => setConfirmCancel(true)}>Отменить заявку</button>}
+            {!isPlacement && canEdit && !confirmCancel && <button type="button" className="button button-outline" onClick={() => setConfirmCancel(true)}>Отменить заявку</button>}
           </div>}
           {!isPlacement && canEdit && confirmCancel && <div className="cancel-confirm">
             <p>После отмены заявка останется в списке, а редактирование станет недоступно.</p>
@@ -252,6 +271,7 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
   const { endpoint, route, add, edit } = config[kind]
   const navigate = useNavigate()
   const placement = kind === 'placement'
+  const geography = useApiData<Geography>(placement ? null : '/api/request-geography').state
   const request = item && 'budgetKzt' in item ? item : undefined
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -259,15 +279,22 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    const amount = Number(data.get('amount'))
+    function field(name: string) { return String(data.get(name) ?? '').trim() || null }
+    const amount = field('amount')
+    const dates = { startDate: field('startDate'), endDate: field('endDate') }
+    setError('')
+    if (!field('title')) { setError('Введите название.'); return }
+    if (!placement && dates.startDate && dates.endDate && dates.endDate < dates.startDate) {
+      setError('Дата окончания должна быть не раньше даты начала.')
+      return
+    }
     const payload = {
-      title: data.get('title'), description: data.get('description'), city: data.get('city'), format: data.get('format'),
-      ...(placement ? { priceKzt: amount } : {
-        budgetKzt: amount, startDate: data.get('startDate'), endDate: data.get('endDate'),
+      title: field('title'), description: field('description'), city: field('city'), format: field('format'),
+      ...(placement ? { priceKzt: Number(amount) } : {
+        country: field('country'), budgetKzt: amount === null ? null : Number(amount), ...dates,
       }),
     }
 
-    setError('')
     setBusy(true)
     try {
       if (item) {
@@ -285,25 +312,30 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
 
   return <>
     <div className="work-page-heading records-heading"><div><h1>{item ? edit : add}</h1>
-      <p>{placement ? 'Опубликованную площадку видят пользователи каталога.' : 'Заявку видите только вы.'}</p>
+      <p>{placement ? 'Опубликованную площадку видят пользователи каталога.' : 'Для заявки достаточно названия. Вы можете добавить условия сейчас или уточнить их позже.'}</p>
     </div></div>
     <form className="record-form record-fields" onSubmit={submit}>
-      <label>Название<input name="title" required minLength={2} maxLength={120} defaultValue={item?.title} /></label>
-      <label>Описание<textarea name="description" required maxLength={3000} rows={5} defaultValue={item?.description} /></label>
+      <label>Название <span className="optional-label">обязательно</span>
+        <input name="title" required minLength={placement ? 2 : 1} maxLength={120} defaultValue={item?.title} /></label>
+      <label>Описание {!placement && <span className="optional-label">необязательно</span>}
+        <textarea name="description" required={placement} maxLength={3000} rows={5} defaultValue={item?.description ?? ''} /></label>
+      {placement
+        ? <label>Город<input name="city" required minLength={2} maxLength={80} defaultValue={item?.city ?? ''} /></label>
+        : <RequestCityFields initialCountry={request?.country} initialCity={request?.city} data={geography.status === 'ready' ? geography.data : undefined} />}
       <div className="record-form-row">
-        <label>Город<input name="city" required minLength={2} maxLength={80} defaultValue={item?.city} /></label>
-        <div className="record-field"><label htmlFor="editor-format">Формат</label><select id="editor-format" name="format" required defaultValue={item?.format ?? ''}>
-          <option value="" disabled>Выберите формат</option>
-          {Object.entries(formats).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></div>
+        <div className="record-field"><label htmlFor="editor-format">Формат {!placement && <span className="optional-label">необязательно</span>}</label>
+          <select id="editor-format" name="format" required={placement} defaultValue={item?.format ?? ''}>
+            <option value="" disabled={placement}>{placement ? 'Выберите формат' : 'Любой формат'}</option>
+            {Object.entries(formats).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></div>
+        <label>{placement ? 'Ориентировочная цена, ₸' : 'Бюджет, ₸'} {!placement && <span className="optional-label">необязательно</span>}
+          <input name="amount" type="number" inputMode="numeric" required={placement} min={1} max={placement ? 1000000000 : Number.MAX_SAFE_INTEGER} step={1}
+            defaultValue={item ? ('priceKzt' in item ? item.priceKzt : item.budgetKzt ?? '') : ''} />
+        </label>
       </div>
-      <label>{placement ? 'Ориентировочная цена, ₸' : 'Бюджет, ₸'}
-        <input name="amount" type="number" inputMode="numeric" required min={1} max={1000000000} step={1}
-          defaultValue={item && ('priceKzt' in item ? item.priceKzt : item.budgetKzt)} />
-      </label>
       {!placement && <div className="record-form-row">
-        <label>Дата начала<input name="startDate" type="date" required defaultValue={request?.startDate} /></label>
-        <label>Дата окончания<input name="endDate" type="date" required defaultValue={request?.endDate} /></label>
+        <label>Дата начала <span className="optional-label">необязательно</span><input name="startDate" type="date" defaultValue={request?.startDate ?? ''} /></label>
+        <label>Дата окончания <span className="optional-label">необязательно</span><input name="endDate" type="date" defaultValue={request?.endDate ?? ''} /></label>
       </div>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="record-actions">

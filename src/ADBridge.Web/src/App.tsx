@@ -1,3 +1,4 @@
+import { DealsPage, OfferEditor, OffersPage } from './TradingPages'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ArrowRight, ArrowUpRight, Check, CircleHelp, LockKeyhole, Menu, Radio, ShieldCheck, Sparkles, X } from 'lucide-react'
@@ -9,6 +10,7 @@ import { CatalogPage, DataState, RecordDetail, RecordEditor, RequestsPage, useAp
 import WorkLayout, { WorkspaceAvatar } from './WorkLayout'
 import type { WorkspaceUser } from './WorkLayout'
 import WorkspaceOverview from './WorkspaceOverview'
+import PlacementMatches from './PlacementMatches'
 import { apiRequest } from './api'
 
 type User = WorkspaceUser
@@ -290,6 +292,10 @@ export default function App() {
       <Route path="/requests" element={<RequestsPage />} />
       <Route path="/requests/new" element={<RecordEditor kind="request" />} />
       <Route path="/requests/:id" element={<RecordDetail kind="request" key="request" />} />
+      <Route path="/requests/:id/matches" element={<PlacementMatches />} />
+      <Route path="/offers" element={<OffersPage />} />
+      <Route path="/offers/new" element={<OfferEditor />} />
+      <Route path="/deals" element={<DealsPage />} />
       <Route path="/requests/:id/edit" element={<RecordEditor kind="request" editing />} />
       <Route path="/admin" element={<AdminRoute />} />
     </Route>

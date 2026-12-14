@@ -8,6 +8,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<Placement> Placements => Set<Placement>();
     public DbSet<AdRequest> AdRequests => Set<AdRequest>();
 
+    public DbSet<PlacementOffer> PlacementOffers => Set<PlacementOffer>();
+    public DbSet<PlacementDeal> PlacementDeals => Set<PlacementDeal>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -20,5 +23,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
 
         builder.Entity<AdRequest>()
             .HasOne<AppUser>().WithMany().HasForeignKey(item => item.OwnerId);
+
+        builder.Entity<PlacementOffer>(entity =>
+        {
+            entity.HasOne<AdRequest>().WithMany().HasForeignKey(item => item.RequestId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Placement>().WithMany().HasForeignKey(item => item.PlacementId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(item => new { item.RequestId, item.PlacementId })
+                .IsUnique().HasFilter("Status = 'pending'");
+            entity.HasIndex(item => item.AdvertiserId);
+            entity.HasIndex(item => item.PublisherId);
+        });
+
+        builder.Entity<PlacementDeal>()
+            .HasOne(item => item.Offer).WithOne().HasForeignKey<PlacementDeal>(item => item.Id)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

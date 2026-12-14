@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronDown, ClipboardList, LayoutGrid, LogOut, Menu, PanelsTopLeft, ShieldCheck, UserRound, X } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ClipboardList, Handshake, LayoutGrid, LogOut, Menu, PanelsTopLeft, Send, ShieldCheck, UserRound, X } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import './work-layout.css'
 
@@ -9,6 +9,8 @@ const sections = [
   { path: '/app', label: 'Обзор', icon: LayoutGrid },
   { path: '/catalog', label: 'Каталог площадок', icon: PanelsTopLeft },
   { path: '/requests', label: 'Мои заявки', icon: ClipboardList },
+  { path: '/offers', label: 'Предложения', icon: Send },
+  { path: '/deals', label: 'Сделки', icon: Handshake },
   { path: '/account', label: 'Личный кабинет', icon: UserRound },
 ]
 const adminSection = { path: '/admin', label: 'Админка', icon: ShieldCheck }
@@ -19,8 +21,10 @@ function pageTitle(pathname: string) {
     return id === 'new' ? 'Добавить площадку' : action === 'edit' ? 'Редактировать площадку' : 'Карточка площадки'
   }
   if (section === 'requests' && id) {
+    if (action === 'matches') return 'Подбор площадок'
     return id === 'new' ? 'Создать заявку' : action === 'edit' ? 'Редактировать заявку' : 'Карточка заявки'
   }
+  if (section === 'offers' && id === 'new') return 'Новое предложение'
   return [...sections, adminSection].find(item => item.path === '/' + section)?.label ?? 'Рабочее пространство'
 }
 

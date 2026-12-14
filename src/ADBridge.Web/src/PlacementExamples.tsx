@@ -176,12 +176,11 @@ export default function PlacementExamples() {
   return (
     <section className="examples-section" id="examples" aria-labelledby="examples-title">
       <div className="container">
-        <div className="section-heading">
+        <div className="section-heading placement-heading">
           <div>
             <div className="eyebrow">ГДЕ МОЖЕТ ПОЯВИТЬСЯ РЕКЛАМА</div>
             <h2 id="examples-title">Примеры <span>размещения</span></h2>
           </div>
-          <p>Шесть вымышленных кампаний в разных городских форматах: от баннера до рекламы на транспорте.</p>
         </div>
         <div className="placement-strip">
           <div className="placement-controls">

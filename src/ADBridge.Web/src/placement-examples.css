@@ -102,3 +102,8 @@
     flex-basis: min(87%, 400px);
   }
 }
+
+.examples-section .placement-heading {
+  display: block;
+  margin-bottom: clamp(14px, 2vw, 24px);
+}
