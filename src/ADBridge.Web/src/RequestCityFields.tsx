@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 export type Geography = { country: string; cities: { name: string; aliases: string[] }[] }
 const normalize = (value: string) => value.trim().toLocaleLowerCase('ru').replace(/[\s-]+/g, ' ')
 
-export default function RequestCityFields({ initialCountry, initialCity, data }: { initialCountry?: string | null; initialCity?: string | null; data?: Geography }) {
+export default function RequestCityFields({ initialCountry, initialCity, data, cityError }: { initialCountry?: string | null; initialCity?: string | null; data?: Geography; cityError?: string }) {
   const [country, setCountry] = useState(initialCountry ?? '')
   const [city, setCity] = useState(initialCity ?? '')
   const [show, setShow] = useState(false)
@@ -30,8 +30,10 @@ export default function RequestCityFields({ initialCountry, initialCity, data }:
     }}>
       <label htmlFor={suggestionsId + '-input'}>Город <span className="optional-label">необязательно</span></label>
       <input id={suggestionsId + '-input'} name="city" maxLength={80} autoComplete="off" value={city}
+        aria-invalid={cityError ? true : undefined} aria-describedby={cityError ? suggestionsId + '-error' : undefined}
         aria-controls={suggestions.length ? suggestionsId : undefined}
         onFocus={() => setShow(true)} onChange={event => { setCity(event.target.value); setShow(true) }} />
+      {cityError && <small id={suggestionsId + '-error'} className="record-field-error">{cityError}</small>}
       {suggestions.length > 0 && <ul id={suggestionsId} className="city-suggestions" aria-label="Подсказки городов">
         {suggestions.map(item => <li key={item.name}><button type="button" onPointerDown={event => event.preventDefault()} onClick={event => {
           setCity(item.name)

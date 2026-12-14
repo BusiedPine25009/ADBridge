@@ -193,3 +193,32 @@
 .trading-card .record-values { margin-block: .75rem; }
 .trading-card .record-actions + .record-actions { margin-top: .35rem; }
 .match-card .record-actions { align-items: center; }
+
+.record-field-error { color: #ad1919; }
+.record-fields [aria-invalid="true"] { border-color: #bd2020; }
+
+.placement-cover { aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #f3eeea; }
+.placement-cover img, .photo-editor-grid img, .record-gallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.placement-cover-empty {
+  display: flex; height: 100%; align-items: center; justify-content: center; gap: .5rem;
+  color: #6c5e56; font-size: .85rem;
+}
+
+.photo-editor { padding-block: .6rem; }
+.photo-editor h2 { font-size: 1rem; margin: 0 0 .3rem; }
+.photo-editor p { margin: 0 0 .7rem; }
+.photo-editor-grid, .record-gallery-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(110px, 100%), 1fr));
+  gap: .65rem; margin: .6rem 0 .85rem; padding: 0; list-style: none;
+}
+.photo-editor-grid li, .record-gallery-grid a { position: relative; aspect-ratio: 4 / 3; }
+.photo-editor-grid img, .record-gallery img { border-radius: 7px; background: #f3eeea; }
+.photo-remove {
+  position: absolute; top: .3rem; right: .3rem; display: grid; place-items: center;
+  width: 32px; height: 32px; border: 1px solid #e4dcd6; border-radius: 50%; background: white;
+  cursor: pointer;
+}
+.record-gallery { margin-block: 1.15rem; }
+.record-gallery-grid { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
+
+.record-no-photo { width: min(100%, 280px); margin-block: 1rem; }

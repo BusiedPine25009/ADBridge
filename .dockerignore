@@ -5,3 +5,6 @@
 **/obj
 .env
 /DEMO-ACCOUNTS.local.md
+
+src/ADBridge.Api/data/photos
+data/photos

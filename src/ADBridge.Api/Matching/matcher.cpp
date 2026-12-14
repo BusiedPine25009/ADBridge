@@ -77,9 +77,11 @@ static Json findMatches(const Json& input) {
             }
         }
 
-        const auto price = positiveInteger(placement, "priceKzt");
+        const auto price = optionalNumber(placement, "priceKzt");
         const auto unit = placement.at("priceUnit").get<std::string>();
-        if (unit == "estimate") {
+        if (!price) {
+            match.reasons.emplace_back("price_unknown");
+        } else if (unit == "estimate") {
             match.reasons.emplace_back("price_estimate");
         } else if (unit == "perDay" && !days) {
             match.reasons.emplace_back("period_required");
@@ -87,8 +89,8 @@ static Json findMatches(const Json& input) {
             if (budget) {
                 const auto multiplier = unit == "perDay" ? *days : 1;
                 // Compare before multiplying so values that exceed the budget cannot overflow.
-                if (price > *budget / multiplier) continue;
-                match.totalCost = price * multiplier;
+                if (*price > *budget / multiplier) continue;
+                match.totalCost = *price * multiplier;
                 match.reasons.emplace_back("within_budget");
             }
         } else {

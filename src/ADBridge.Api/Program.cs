@@ -33,6 +33,8 @@ if (!string.Equals(sqliteSettings.DataSource, ":memory:", StringComparison.Ordin
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
 builder.Services.AddSingleton<PlacementMatcher>();
+var photoRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sqliteSettings.DataSource))!, "photos");
+builder.Services.AddSingleton(services => new PhotoStorage(photoRoot, services.GetRequiredService<ILogger<PhotoStorage>>()));
 builder.Services
     .AddIdentityCore<AppUser>(options =>
     {

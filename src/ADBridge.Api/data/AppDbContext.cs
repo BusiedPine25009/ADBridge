@@ -8,6 +8,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<Placement> Placements => Set<Placement>();
     public DbSet<AdRequest> AdRequests => Set<AdRequest>();
 
+    public DbSet<RecordPhoto> RecordPhotos => Set<RecordPhoto>();
     public DbSet<PlacementOffer> PlacementOffers => Set<PlacementOffer>();
     public DbSet<PlacementDeal> PlacementDeals => Set<PlacementDeal>();
 
@@ -23,6 +24,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
 
         builder.Entity<AdRequest>()
             .HasOne<AppUser>().WithMany().HasForeignKey(item => item.OwnerId);
+
+        builder.Entity<RecordPhoto>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint("CK_RecordPhoto_Parent",
+                "(PlacementId IS NULL) <> (AdRequestId IS NULL)"));
+            entity.HasOne(item => item.Placement).WithMany(item => item.Photos).HasForeignKey(item => item.PlacementId);
+            entity.HasOne(item => item.AdRequest).WithMany(item => item.Photos).HasForeignKey(item => item.AdRequestId);
+        });
 
         builder.Entity<PlacementOffer>(entity =>
         {

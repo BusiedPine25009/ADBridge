@@ -75,9 +75,9 @@ internal static class TradingEndpoints
             .SingleOrDefaultAsync(item => item.Id == input.RequestId && item.OwnerId == current, ct);
         if (request is null) return Missing();
         var placement = await db.Placements.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == input.PlacementId && item.IsPublished, ct);
+            .SingleOrDefaultAsync(item => item.Id == input.PlacementId && item.IsPublished && !item.IsArchived, ct);
         if (placement is null) return Missing();
-        if (request.IsCancelled) return Conflict("Заявка отменена.");
+        if (request.IsCancelled || request.IsArchived) return Conflict("Заявка отменена или архивирована.");
         if (placement.OwnerId == current) return Conflict("Нельзя отправить предложение на свою площадку.");
         if (await db.PlacementOffers.AnyAsync(item => item.RequestId == request.Id
             && item.PlacementId == placement.Id && item.Status == Pending, ct))
@@ -119,9 +119,9 @@ internal static class TradingEndpoints
         if (status == Accepted)
         {
             var active = await db.AdRequests.AnyAsync(item => item.Id == offer.RequestId &&
-                item.OwnerId == offer.AdvertiserId && !item.IsCancelled, ct);
+                item.OwnerId == offer.AdvertiserId && !item.IsCancelled && !item.IsArchived, ct);
             var published = await db.Placements.AnyAsync(item => item.Id == offer.PlacementId &&
-                item.OwnerId == offer.PublisherId && item.IsPublished, ct);
+                item.OwnerId == offer.PublisherId && item.IsPublished && !item.IsArchived, ct);
             if (!active || !published) return Conflict("Заявка или площадка больше не доступна.");
 
             db.PlacementDeals.Add(new PlacementDeal

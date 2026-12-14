@@ -144,7 +144,7 @@ function OfferForm({ request, placement }: { request: AdRequest; placement: Plac
     }
   }
 
-  if (request.isCancelled || !placement.isPublished || placement.isMine) {
+  if (request.isCancelled || request.isArchived || !placement.isPublished || placement.isMine) {
     return <p className="record-message" role="alert">Для этой заявки и площадки предложение недоступно.</p>
   }
 

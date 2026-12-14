@@ -5,9 +5,9 @@ import { DataState, formatMoney, formatPeriod, useApiData } from './WorkspaceRec
 type PlacementMatch = {
   id: string
   title: string
-  city: string
+  city: string | null
   format: string
-  priceKzt: number
+  priceKzt: number | null
   priceLabel: string
   explanation: string
   canOffer: boolean
@@ -42,7 +42,7 @@ export default function PlacementMatches() {
       </section>
       {results.items.length > 0 ? <div className="record-grid" aria-label="Найденные площадки">
         {results.items.map(item => <article key={item.id} className="record-card match-card">
-          <p className="record-meta">{item.city} · {item.format}</p>
+          <p className="record-meta">{item.city ? item.city + ' · ' : ''}{item.format}</p>
           <h2>{item.title}</h2>
           <p className="match-explanation">{item.explanation}</p>
           <dl className="match-price"><div><dt>{item.priceLabel}</dt><dd>{formatMoney(item.priceKzt)}</dd></div></dl>

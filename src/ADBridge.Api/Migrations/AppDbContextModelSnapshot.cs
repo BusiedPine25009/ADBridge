@@ -44,6 +44,9 @@ namespace ADBridge.Api.Migrations
                     b.Property<string>("Format")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsCancelled")
                         .HasColumnType("INTEGER");
 
@@ -139,21 +142,26 @@ namespace ADBridge.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Address")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("City")
-                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("CityKey")
-                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Country")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Description")
-                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Format")
-                        .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsPublished")
                         .HasColumnType("INTEGER");
@@ -162,7 +170,7 @@ namespace ADBridge.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<long>("PriceKzt")
+                    b.Property<long?>("PriceKzt")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Title")
@@ -267,6 +275,40 @@ namespace ADBridge.Api.Migrations
                         .HasFilter("Status = 'pending'");
 
                     b.ToTable("PlacementOffers");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.RecordPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AdRequestId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("PlacementId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("StorageId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdRequestId");
+
+                    b.HasIndex("PlacementId");
+
+                    b.ToTable("RecordPhotos", t =>
+                        {
+                            t.HasCheckConstraint("CK_RecordPhoto_Parent", "(PlacementId IS NULL) <> (AdRequestId IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -441,6 +483,21 @@ namespace ADBridge.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ADBridge.Api.Data.RecordPhoto", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.AdRequest", "AdRequest")
+                        .WithMany("Photos")
+                        .HasForeignKey("AdRequestId");
+
+                    b.HasOne("ADBridge.Api.Data.Placement", "Placement")
+                        .WithMany("Photos")
+                        .HasForeignKey("PlacementId");
+
+                    b.Navigation("AdRequest");
+
+                    b.Navigation("Placement");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -490,6 +547,16 @@ namespace ADBridge.Api.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.AdRequest", b =>
+                {
+                    b.Navigation("Photos");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.Placement", b =>
+                {
+                    b.Navigation("Photos");
                 });
 #pragma warning restore 612, 618
         }

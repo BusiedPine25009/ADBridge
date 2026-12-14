@@ -11,3 +11,6 @@ data/*
 *.db-shm
 *.db-wal
 /DEMO-ACCOUNTS.local.md
+
+/src/ADBridge.Api/data/photos/
+/data/photos/
