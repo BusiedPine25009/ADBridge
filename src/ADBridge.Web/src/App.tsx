@@ -1,3 +1,4 @@
+import TrashPage from './TrashPage'
 import { DealsPage, OfferEditor, OffersPage } from './TradingPages'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -296,6 +297,7 @@ export default function App() {
       <Route path="/offers" element={<OffersPage />} />
       <Route path="/offers/new" element={<OfferEditor />} />
       <Route path="/deals" element={<DealsPage />} />
+      <Route path="/trash" element={<TrashPage />} />
       <Route path="/requests/:id/edit" element={<RecordEditor kind="request" editing />} />
       <Route path="/admin" element={<AdminRoute />} />
     </Route>

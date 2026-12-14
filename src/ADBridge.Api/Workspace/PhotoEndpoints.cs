@@ -14,9 +14,9 @@ internal static class PhotoEndpoints
     {
         var owner = Owner(user);
         var item = await db.RecordPhotos.AsNoTracking().SingleOrDefaultAsync(photo => photo.Id == id &&
-            ((photo.Placement != null && (photo.Placement.OwnerId == owner ||
+            ((photo.Placement != null && photo.Placement.DeletedAtUtc == null && (photo.Placement.OwnerId == owner ||
                 (photo.Placement.IsPublished && !photo.Placement.IsArchived))) ||
-             (photo.AdRequest != null && photo.AdRequest.OwnerId == owner)), ct);
+             (photo.AdRequest != null && photo.AdRequest.DeletedAtUtc == null && photo.AdRequest.OwnerId == owner)), ct);
         if (item is null) return Missing();
 
         context.Response.Headers.CacheControl = "private, no-store";
@@ -38,8 +38,8 @@ internal static class PhotoEndpoints
         AppDbContext db, PhotoStorage storage, string owner, CancellationToken ct)
     {
         Task<bool> CanEdit() => placement
-            ? db.Placements.AnyAsync(item => item.Id == recordId && item.OwnerId == owner && !item.IsArchived, ct)
-            : db.AdRequests.AnyAsync(item => item.Id == recordId && item.OwnerId == owner && !item.IsArchived && !item.IsCancelled, ct);
+            ? db.Placements.AnyAsync(item => item.Id == recordId && item.OwnerId == owner && item.DeletedAtUtc == null && !item.IsArchived, ct)
+            : db.AdRequests.AnyAsync(item => item.Id == recordId && item.OwnerId == owner && item.DeletedAtUtc == null && !item.IsArchived && !item.IsCancelled, ct);
 
         if (!await CanEdit()) return Missing();
         if (!request.HasFormContentType) return Invalid("Передайте список фотографий.");

@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronDown, ClipboardList, Handshake, LayoutGrid, LogOut, Menu, PanelsTopLeft, Send, ShieldCheck, UserRound, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, ChevronDown, ClipboardList, Handshake, LayoutGrid, LogOut, Menu, PanelsTopLeft, Send, ShieldCheck, Trash2, UserRound, X } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import TrashNotice from './TrashNotice'
+import { restoredRecordUrl } from './trash'
+import type { OutletTrashContext, TrashRecord } from './trash'
 import './work-layout.css'
 
 export type WorkspaceUser = { name: string; email: string; isAdmin: boolean }
@@ -11,6 +14,7 @@ const sections = [
   { path: '/requests', label: 'Мои заявки', icon: ClipboardList },
   { path: '/offers', label: 'Предложения', icon: Send },
   { path: '/deals', label: 'Сделки', icon: Handshake },
+  { path: '/trash', label: 'Корзина', icon: Trash2 },
   { path: '/account', label: 'Личный кабинет', icon: UserRound },
 ]
 const adminSection = { path: '/admin', label: 'Админка', icon: ShieldCheck }
@@ -122,6 +126,12 @@ function AccountMenu({ user, logout }: { user: WorkspaceUser; logout: () => Prom
 
 export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logout: () => Promise<void> }) {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const [notice, setNotice] = useState<{ record: TrashRecord; motion: boolean }>()
+  const clearNotice = useCallback(() => setNotice(undefined), [])
+  const clearTrashNotice = (record: TrashRecord) => setNotice(current =>
+    current?.record.id === record.id && current.record.kind === record.kind ? undefined : current)
+  const trashContext: OutletTrashContext = { notifyTrash: (record, motion) => setNotice({ record, motion }), clearTrashNotice }
   const drawer = useRef<HTMLDialogElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const closeDrawer = () => drawer.current?.close()
@@ -156,8 +166,15 @@ export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logo
           <AccountMenu user={user} logout={logout} />
         </div>
       </header>
-      <div className="work-content" id="work-main" tabIndex={-1}><Outlet /></div>
+      <div className="work-content" id="work-main" tabIndex={-1}><Outlet context={trashContext} /></div>
     </div>
+    {notice && <TrashNotice
+      key={notice.record.kind + notice.record.id} record={notice.record} motion={notice.motion} onDismiss={clearNotice}
+      onRestored={record => {
+        clearTrashNotice(record)
+        navigate(restoredRecordUrl(record))
+        requestAnimationFrame(() => document.getElementById('work-main')?.focus())
+      }} />}
     <dialog ref={drawer} id="work-drawer" className="work-drawer" aria-label="Рабочее меню"
       onClose={() => setMenuOpen(false)}
       onClick={event => { if (event.target === event.currentTarget) closeDrawer() }}>

@@ -6,23 +6,36 @@ namespace ADBridge.Api.Workspace;
 
 internal static class RecordRemoval
 {
-    public static Task<IResult> DeletePlacement(Guid id, AppDbContext db, PhotoStorage storage, ClaimsPrincipal user, CancellationToken ct) =>
-        Delete(id, true, db, storage, user, ct);
-
-    public static Task<IResult> DeleteRequest(Guid id, AppDbContext db, PhotoStorage storage, ClaimsPrincipal user, CancellationToken ct) =>
-        Delete(id, false, db, storage, user, ct);
-
-    private static async Task<IResult> Delete(Guid id, bool placement, AppDbContext db, PhotoStorage storage,
-        ClaimsPrincipal user, CancellationToken ct)
+    public static async Task<IResult> List(AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
     {
-        var owner = user.FindFirstValue(ClaimTypes.NameIdentifier);
+        var owner = Owner(user);
+        var placements = db.Placements.Where(item => item.OwnerId == owner && item.DeletedAtUtc != null && !item.IsArchived)
+            .Select(item => new { item.Id, item.Title, Kind = "placement", DeletedAtUtc = item.DeletedAtUtc!.Value });
+        var requests = db.AdRequests.Where(item => item.OwnerId == owner && item.DeletedAtUtc != null && !item.IsArchived)
+            .Select(item => new { item.Id, item.Title, Kind = "request", DeletedAtUtc = item.DeletedAtUtc!.Value });
+        var items = await placements.Concat(requests).OrderByDescending(item => item.DeletedAtUtc)
+            .ThenBy(item => item.Kind).ThenBy(item => item.Id).ToListAsync(ct);
+        return Results.Ok(items.Select(item => new
+        {
+            item.Id, item.Title, item.Kind, DeletedAtUtc = DateTime.SpecifyKind(item.DeletedAtUtc, DateTimeKind.Utc)
+        }));
+    }
+
+    public static Task<IResult> DeletePlacement(Guid id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        MoveToTrash(id, true, db, Owner(user), ct);
+
+    public static Task<IResult> DeleteRequest(Guid id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        MoveToTrash(id, false, db, Owner(user), ct);
+
+    private static async Task<IResult> MoveToTrash(Guid id, bool placement, AppDbContext db, string owner, CancellationToken ct)
+    {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var site = placement ? await db.Placements.Include(item => item.Photos)
-            .SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner, ct) : null;
-        var request = placement ? null : await db.AdRequests.Include(item => item.Photos)
-            .SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner, ct);
-        if (site is null && request is null)
-            return Results.NotFound(new { message = "Запись не найдена или недоступна." });
+        var site = placement ? await db.Placements
+            .SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && !item.IsArchived, ct) : null;
+        var request = placement ? null : await db.AdRequests
+            .SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && !item.IsArchived, ct);
+        if (site is null && request is null) return Missing();
+        if (site?.DeletedAtUtc is not null || request?.DeletedAtUtc is not null) return Results.NoContent();
 
         var offers = db.PlacementOffers.Where(item => placement ? item.PlacementId == id : item.RequestId == id);
         if (await offers.AnyAsync(item => item.Status == "pending", ct))
@@ -30,36 +43,33 @@ internal static class RecordRemoval
                 ? "Сначала отклоните ожидающие входящие предложения в разделе «Предложения»."
                 : "Сначала отзовите ожидающие исходящие предложения в разделе «Предложения»." });
 
-        var archived = await offers.AnyAsync(ct);
-        Guid[] removedFiles = [];
-        if (archived)
-        {
-            if (site is not null)
-            {
-                site.IsArchived = true;
-                site.IsPublished = false;
-            }
-            if (request is not null) request.IsArchived = true;
-        }
-        else
-        {
-            if (site is not null)
-            {
-                removedFiles = site.Photos.Select(item => item.StorageId).ToArray();
-                db.RecordPhotos.RemoveRange(site.Photos);
-                db.Remove(site);
-            }
-            if (request is not null)
-            {
-                removedFiles = request.Photos.Select(item => item.StorageId).ToArray();
-                db.RecordPhotos.RemoveRange(request.Photos);
-                db.Remove(request);
-            }
-        }
-
+        var deletedAt = DateTime.UtcNow;
+        if (site is not null) site.DeletedAtUtc = deletedAt;
+        if (request is not null) request.DeletedAtUtc = deletedAt;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(CancellationToken.None);
-        storage.Remove(removedFiles);
-        return Results.Ok(new { archived });
+        return Results.NoContent();
     }
+
+    public static async Task<IResult> RestorePlacement(Guid id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var owner = Owner(user);
+        var owned = db.Placements.Where(item => item.Id == id && item.OwnerId == owner && !item.IsArchived);
+        var updated = await owned.Where(item => item.DeletedAtUtc != null)
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.DeletedAtUtc, (DateTime?)null)
+                .SetProperty(item => item.IsPublished, false), ct);
+        return updated > 0 || await owned.AnyAsync(ct) ? Results.NoContent() : Missing();
+    }
+
+    public static async Task<IResult> RestoreRequest(Guid id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var owner = Owner(user);
+        var owned = db.AdRequests.Where(item => item.Id == id && item.OwnerId == owner && !item.IsArchived);
+        var updated = await owned.Where(item => item.DeletedAtUtc != null)
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.DeletedAtUtc, (DateTime?)null), ct);
+        return updated > 0 || await owned.AnyAsync(ct) ? Results.NoContent() : Missing();
+    }
+
+    private static string Owner(ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    private static IResult Missing() => Results.NotFound(new { message = "Запись не найдена или недоступна." });
 }

@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ArrowLeft, ArrowUpRight, Plus, Search, SlidersHorizontal } from 'lucide-react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest } from './api'
 import { PhotoEditor, PhotoGallery, PlacementCover } from './RecordPhotos'
 import type { EditablePhoto } from './RecordPhotos'
 import RequestCityFields from './RequestCityFields'
 import type { Geography } from './RequestCityFields'
+import RecordConfirmDialog from './RecordConfirmDialog'
+import type { OutletTrashContext } from './trash'
 import './workspace-records.css'
 
 type BaseRecord = { id: string; title: string; photoIds: string[]; isArchived: boolean }
@@ -205,20 +207,37 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
   const query = useApiData<Placement | AdRequest>(endpoint + '/' + id)
   const formats = useApiData<Formats>('/api/placement-formats')
   const [action, setAction] = useState({ busy: false, error: '', notice: '' })
-  const [confirmation, setConfirmation] = useState<'cancel' | 'delete' | null>(null)
+  const [confirmation, setConfirmation] = useState<{ action: 'cancel' | 'trash'; motion: boolean }>()
+  const inFlight = useRef(false)
   const navigate = useNavigate()
+  const { notifyTrash } = useOutletContext<OutletTrashContext>()
 
-  async function remove(itemId: string) {
+  function openConfirmation(actionName: 'cancel' | 'trash', motion: boolean, opener: HTMLButtonElement) {
+    // Some browsers do not focus buttons clicked with a pointer.
+    opener.focus()
+    setAction({ busy: false, error: '', notice: '' })
+    setConfirmation({ action: actionName, motion })
+  }
+
+  async function remove(item: Placement | AdRequest, motion: boolean) {
+    if (inFlight.current) return
+    inFlight.current = true
     setAction({ busy: true, error: '', notice: '' })
     try {
-      await apiRequest(endpoint + '/' + itemId, { method: 'DELETE' })
-      navigate(kind === 'placement' ? '/catalog?mine=true' : route)
+      await apiRequest(endpoint + '/' + item.id, { method: 'DELETE' })
+      notifyTrash({ id: item.id, title: item.title, kind }, motion)
+      navigate(kind === 'placement' ? '/catalog?mine=true' : route, { replace: true })
+      requestAnimationFrame(() => document.getElementById('work-main')?.focus())
     } catch (error) {
       setAction({ busy: false, error: errorText(error), notice: '' })
+    } finally {
+      inFlight.current = false
     }
   }
 
   async function changeStatus(item: Placement | AdRequest) {
+    if (inFlight.current) return
+    inFlight.current = true
     setAction({ busy: true, error: '', notice: '' })
     const path = endpoint + '/' + item.id
     try {
@@ -229,10 +248,12 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
         await apiRequest(path + '/cancel', { method: 'POST' })
         setAction({ busy: false, error: '', notice: 'Заявка отменена.' })
       }
-      setConfirmation(null)
+      setConfirmation(undefined)
       query.reload()
     } catch (error) {
       setAction({ busy: false, error: errorText(error), notice: '' })
+    } finally {
+      inFlight.current = false
     }
   }
 
@@ -262,8 +283,8 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
           {isPlacement && item.photoIds.length === 0
             ? <div className="record-no-photo"><PlacementCover /></div>
             : <PhotoGallery ids={item.photoIds} />}
-          {action.error && <p className="form-error" role="alert">{action.error}</p>}
-          {(canDelete && !confirmation) && <div className="record-actions">
+          {action.error && !confirmation && <p className="form-error" role="alert">{action.error}</p>}
+          {canDelete && <div className="record-actions">
             {!isPlacement && <Link className="button button-red" to={route + '/' + item.id + '/matches'}>
               <SlidersHorizontal size={16} aria-hidden="true" />Подобрать площадки
             </Link>}
@@ -272,25 +293,16 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
               Снять с публикации
             </button>}
             {isPlacement && !item.isPublished && <Link className="button button-outline" to={route + '/' + item.id + '/edit?publish=true'}>Опубликовать</Link>}
-            {!isPlacement && canEdit && <button type="button" className="button button-outline" onClick={() => setConfirmation('cancel')}>Отменить заявку</button>}
-            <button type="button" className="button button-outline" disabled={action.busy} onClick={() => setConfirmation('delete')}>Удалить</button>
+            {!isPlacement && canEdit && <button type="button" className="button button-outline" aria-haspopup="dialog" onClick={event => openConfirmation('cancel', event.detail > 0, event.currentTarget)}>Отменить заявку</button>}
+            <button type="button" className="button button-outline" disabled={action.busy} aria-haspopup="dialog" onClick={event => openConfirmation('trash', event.detail > 0, event.currentTarget)}>Удалить</button>
           </div>}
-          {confirmation && <div className="cancel-confirm">
-            <p>{confirmation === 'delete'
-              ? 'Удалить запись? Если по ней были предложения или сделки, она уйдёт в архив.'
-              : 'После отмены заявка останется в списке, а редактирование станет недоступно.'}</p>
-            <div className="record-actions">
-              <button type="button" className="button button-dark" disabled={action.busy}
-                onClick={() => confirmation === 'delete' ? void remove(item.id) : void changeStatus(item)}>
-                {confirmation === 'delete' ? 'Подтвердить удаление' : 'Подтвердить отмену'}
-              </button>
-              <button type="button" className="button button-outline" disabled={action.busy} onClick={() => {
-                setConfirmation(null)
-                setAction({ busy: false, error: '', notice: '' })
-              }}>Оставить запись</button>
-              {confirmation === 'delete' && action.error && <Link className="work-text-link" to={isPlacement ? '/offers' : '/offers?direction=outgoing'}>К предложениям</Link>}
-            </div>
-          </div>}
+          {confirmation && <RecordConfirmDialog action={confirmation.action} motion={confirmation.motion}
+            busy={action.busy} error={action.error} offersUrl={isPlacement ? '/offers' : '/offers?direction=outgoing'}
+            onConfirm={motion => confirmation.action === 'trash' ? void remove(item, motion) : void changeStatus(item)}
+            onDismiss={() => {
+              setConfirmation(undefined)
+              setAction({ busy: false, error: '', notice: '' })
+            }} />}
         </div>
       </>
     }}</DataState>}</DataState>
@@ -306,6 +318,7 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
   const site = item && 'priceKzt' in item ? item : undefined
   const [params] = useSearchParams()
   const [savedId, setSavedId] = useState(item?.id)
+  const saving = useRef(false)
   const [photos, setPhotos] = useState<EditablePhoto[]>(() => (item?.photoIds ?? []).map(id => ({ id })))
   const [photosEdited, setPhotosEdited] = useState(false)
   const [photoError, setPhotoError] = useState('')
@@ -315,6 +328,7 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saving.current) return
     const data = new FormData(event.currentTarget)
     function field(name: string) { return String(data.get(name) ?? '').trim() || null }
     const publish = placement && (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publish'
@@ -345,6 +359,7 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
       }),
     }
 
+    saving.current = true
     setBusy(true)
     setPhotoError('')
     let stage: 'text' | 'photos' | 'publish' = 'text'
@@ -375,6 +390,8 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
       if (stage === 'photos') setPhotoError(errorText(reason) + ' Текст сохранён. Можно повторить сохранение.')
       else setError(errorText(reason))
       setBusy(false)
+    } finally {
+      saving.current = false
     }
   }
 
@@ -382,7 +399,7 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
     <div className="work-page-heading records-heading"><div><h1>{item ? edit : add}</h1>
       <p>{placement ? 'Для черновика достаточно названия. Опубликованную площадку видят пользователи каталога.' : 'Для заявки достаточно названия. Вы можете добавить условия сейчас или уточнить их позже.'}</p>
     </div></div>
-    <form className="record-form record-fields" onSubmit={submit}>
+    <form className="record-form record-fields" onSubmit={submit} aria-busy={busy}>
       <label>Название <span className="optional-label">обязательно</span>
         <input name="title" required minLength={1} maxLength={120} defaultValue={item?.title} /></label>
       <label>Описание <span className="optional-label">необязательно</span>

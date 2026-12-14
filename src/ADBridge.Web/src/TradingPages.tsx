@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowLeft, ArrowUpRight } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -41,33 +41,49 @@ function TermsDetails({ item }: { item: Terms }) {
   </>
 }
 
-function OfferCard({ item, reload }: { item: Offer; reload: () => void }) {
+function OfferCard({ item }: { item: Offer }) {
+  const inFlight = useRef(false)
+  const statusLabel = useRef<HTMLSpanElement>(null)
+  const [decisionStatus, setDecisionStatus] = useState<Offer['status']>()
+  const [motion, setMotion] = useState(false)
+  const status = decisionStatus ?? item.status
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  async function decide(decision: Decision) {
+  async function decide(decision: Decision, animate: boolean, trigger: HTMLButtonElement) {
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     setError('')
     try {
       await apiRequest('/api/offers/' + item.id + '/' + decision, { method: 'POST' })
-      reload()
+      setMotion(animate)
+      const statuses = { accept: 'accepted', decline: 'declined', withdraw: 'withdrawn' } as const
+      const focused = document.activeElement === trigger || document.activeElement === document.body
+      setDecisionStatus(statuses[decision])
+      if (focused) requestAnimationFrame(() => statusLabel.current?.focus())
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Не удалось обновить предложение.')
+    } finally {
       setBusy(false)
+      inFlight.current = false
     }
   }
 
-  return <article className="record-card trading-card">
-    <span className={'work-status-pill' + (item.status === 'accepted' ? ' work-status-active' : '')}>{offerStatuses[item.status]}</span>
+  return <article className="record-card trading-card" aria-busy={busy}>
+    <span ref={statusLabel} tabIndex={-1} role="status"
+      className={'work-status-pill offer-status' + (status === 'accepted' ? ' work-status-active' : '')}>
+      <span key={status} className="offer-status-label work-motion-surface" data-motion={motion}>{offerStatuses[status]}</span>
+    </span>
     <h2>{item.placementTitle}</h2>
     <TermsDetails item={item} />
     {error && <p className="form-error" role="alert">{error}</p>}
-    {item.status === 'pending' && <div className="record-actions">
+    {status === 'pending' && <div className="record-actions">
       {item.incoming ? <>
-        <button className="button button-red" type="button" disabled={busy} onClick={() => void decide('accept')}>Принять</button>
-        <button className="button button-outline" type="button" disabled={busy} onClick={() => void decide('decline')}>Отклонить</button>
-      </> : <button className="button button-outline" type="button" disabled={busy} onClick={() => void decide('withdraw')}>Отозвать</button>}
+        <button className="button button-red" type="button" disabled={busy} onClick={event => void decide('accept', event.detail > 0, event.currentTarget)}>Принять</button>
+        <button className="button button-outline" type="button" disabled={busy} onClick={event => void decide('decline', event.detail > 0, event.currentTarget)}>Отклонить</button>
+      </> : <button className="button button-outline" type="button" disabled={busy} onClick={event => void decide('withdraw', event.detail > 0, event.currentTarget)}>Отозвать</button>}
     </div>}
-    {item.status === 'accepted' && <Link className="work-text-link" to={'/deals#deal-' + item.id}>Открыть сделку <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+    {status === 'accepted' && <Link className="work-text-link" to={'/deals#deal-' + item.id}>Открыть сделку <ArrowUpRight size={15} aria-hidden="true" /></Link>}
   </article>
 }
 
@@ -86,7 +102,7 @@ export function OffersPage() {
     <DataState query={query}>{offers => {
       const visible = offers.filter(item => item.incoming === incoming)
       return visible.length > 0
-        ? <div className="record-grid">{visible.map(item => <OfferCard key={item.id} item={item} reload={query.reload} />)}</div>
+        ? <div className="record-grid">{visible.map(item => <OfferCard key={item.id} item={item} />)}</div>
         : <section className="work-panel work-empty">
           <h2>{incoming ? 'Входящих предложений пока нет' : 'Исходящих предложений пока нет'}</h2>
           {!incoming && <Link className="work-text-link" to="/requests">Подобрать площадку по заявке <ArrowUpRight size={15} aria-hidden="true" /></Link>}
@@ -118,11 +134,13 @@ export function DealsPage() {
 
 function OfferForm({ request, placement }: { request: AdRequest; placement: Placement }) {
   const navigate = useNavigate()
+  const saving = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saving.current) return
     const data = new FormData(event.currentTarget)
     const startDate = String(data.get('startDate'))
     const endDate = String(data.get('endDate'))
@@ -130,6 +148,7 @@ function OfferForm({ request, placement }: { request: AdRequest; placement: Plac
       setError('Дата окончания должна быть не раньше даты начала.')
       return
     }
+    saving.current = true
     setBusy(true)
     setError('')
     try {
@@ -141,6 +160,8 @@ function OfferForm({ request, placement }: { request: AdRequest; placement: Plac
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Не удалось отправить предложение.')
       setBusy(false)
+    } finally {
+      saving.current = false
     }
   }
 
@@ -148,7 +169,7 @@ function OfferForm({ request, placement }: { request: AdRequest; placement: Plac
     return <p className="record-message" role="alert">Для этой заявки и площадки предложение недоступно.</p>
   }
 
-  return <form className="record-form record-fields" onSubmit={submit}>
+  return <form className="record-form record-fields" onSubmit={submit} aria-busy={busy}>
     <dl className="record-values">
       <div><dt>Площадка</dt><dd>{placement.title}</dd></div>
       <div><dt>Ваша заявка</dt><dd>{request.title}</dd></div>

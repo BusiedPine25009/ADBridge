@@ -33,9 +33,10 @@ internal static class TradingEndpoints
             {
                 item.Id, item.PlacementTitle, item.AmountKzt, item.StartDate, item.EndDate, item.Comment, item.Status,
                 Incoming = item.PublisherId == current,
-                RequestId = item.AdvertiserId == current ? (Guid?)item.RequestId : null,
+                RequestId = item.AdvertiserId == current && db.AdRequests.Any(request => request.Id == item.RequestId &&
+                    request.DeletedAtUtc == null) ? (Guid?)item.RequestId : null,
                 PlacementId = db.Placements.Any(placement => placement.Id == item.PlacementId &&
-                    (placement.IsPublished || placement.OwnerId == current)) ? (Guid?)item.PlacementId : null
+                    placement.DeletedAtUtc == null && (placement.IsPublished || placement.OwnerId == current)) ? (Guid?)item.PlacementId : null
             }).ToListAsync(ct);
         return Results.Ok(items);
     }
@@ -50,9 +51,10 @@ internal static class TradingEndpoints
             {
                 item.Id, item.PlacementTitle, item.AmountKzt, item.StartDate, item.EndDate, item.Comment,
                 Incoming = item.Offer.PublisherId == current,
-                RequestId = item.Offer.AdvertiserId == current ? (Guid?)item.Offer.RequestId : null,
+                RequestId = item.Offer.AdvertiserId == current && db.AdRequests.Any(request => request.Id == item.Offer.RequestId &&
+                    request.DeletedAtUtc == null) ? (Guid?)item.Offer.RequestId : null,
                 PlacementId = db.Placements.Any(placement => placement.Id == item.Offer.PlacementId &&
-                    (placement.IsPublished || placement.OwnerId == current)) ? (Guid?)item.Offer.PlacementId : null
+                    placement.DeletedAtUtc == null && (placement.IsPublished || placement.OwnerId == current)) ? (Guid?)item.Offer.PlacementId : null
             }).ToListAsync(ct);
         return Results.Ok(items);
     }
@@ -72,10 +74,10 @@ internal static class TradingEndpoints
         // SQLite serializes writers. Keep the eligibility reads and the write in the same transaction.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var request = await db.AdRequests.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == input.RequestId && item.OwnerId == current, ct);
+            .SingleOrDefaultAsync(item => item.Id == input.RequestId && item.OwnerId == current && item.DeletedAtUtc == null, ct);
         if (request is null) return Missing();
         var placement = await db.Placements.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == input.PlacementId && item.IsPublished && !item.IsArchived, ct);
+            .SingleOrDefaultAsync(item => item.Id == input.PlacementId && item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null, ct);
         if (placement is null) return Missing();
         if (request.IsCancelled || request.IsArchived) return Conflict("Заявка отменена или архивирована.");
         if (placement.OwnerId == current) return Conflict("Нельзя отправить предложение на свою площадку.");
@@ -119,9 +121,9 @@ internal static class TradingEndpoints
         if (status == Accepted)
         {
             var active = await db.AdRequests.AnyAsync(item => item.Id == offer.RequestId &&
-                item.OwnerId == offer.AdvertiserId && !item.IsCancelled && !item.IsArchived, ct);
+                item.OwnerId == offer.AdvertiserId && !item.IsCancelled && !item.IsArchived && item.DeletedAtUtc == null, ct);
             var published = await db.Placements.AnyAsync(item => item.Id == offer.PlacementId &&
-                item.OwnerId == offer.PublisherId && item.IsPublished && !item.IsArchived, ct);
+                item.OwnerId == offer.PublisherId && item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null, ct);
             if (!active || !published) return Conflict("Заявка или площадка больше не доступна.");
 
             db.PlacementDeals.Add(new PlacementDeal

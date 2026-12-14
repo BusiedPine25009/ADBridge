@@ -21,6 +21,7 @@ public static class WorkspaceEndpoints
     public static void MapWorkspaceReads(this RouteGroupBuilder group)
     {
         group.MapTradingReads();
+        group.MapGet("/trash", RecordRemoval.List);
         group.MapGet("/photos/{id:guid}", PhotoEndpoints.Get);
         group.MapGet("/placement-formats", () => Formats);
         group.MapGet("/request-geography", () => new { country = RequestGeography.Kazakhstan, cities = RequestGeography.Cities });
@@ -38,6 +39,8 @@ public static class WorkspaceEndpoints
         group.MapPut("/ad-requests/{id:guid}/photos", PhotoEndpoints.SaveRequest).WithMetadata(PhotoEndpoints.RequestLimit);
         group.MapDelete("/placements/{id:guid}", RecordRemoval.DeletePlacement);
         group.MapDelete("/ad-requests/{id:guid}", RecordRemoval.DeleteRequest);
+        group.MapPost("/trash/placement/{id:guid}/restore", RecordRemoval.RestorePlacement);
+        group.MapPost("/trash/request/{id:guid}/restore", RecordRemoval.RestoreRequest);
         group.MapPost("/placements", CreatePlacement);
         group.MapPut("/placements/{id:guid}", UpdatePlacement);
         group.MapPut("/placements/{id:guid}/publication", SetPublication);
@@ -57,7 +60,7 @@ public static class WorkspaceEndpoints
 
         var owner = Owner(user);
         var visible = db.Placements.AsNoTracking()
-            .Where(item => !item.IsArchived && (mine ? item.OwnerId == owner : item.IsPublished));
+            .Where(item => item.DeletedAtUtc == null && !item.IsArchived && (mine ? item.OwnerId == owner : item.IsPublished));
         var cities = (await visible.Where(item => item.City != null).Select(item => item.City!).Distinct().ToListAsync(ct))
             .DistinctBy(cityName => cityName.ToUpperInvariant())
             .OrderBy(cityName => cityName, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("ru"), true));
@@ -90,7 +93,7 @@ public static class WorkspaceEndpoints
     {
         var owner = Owner(user);
         var item = await db.Placements.AsNoTracking().Include(item => item.Photos)
-            .SingleOrDefaultAsync(item => item.Id == id && (item.OwnerId == owner || (item.IsPublished && !item.IsArchived)), ct);
+            .SingleOrDefaultAsync(item => item.Id == id && item.DeletedAtUtc == null && (item.OwnerId == owner || (item.IsPublished && !item.IsArchived)), ct);
         return item is null ? Missing() : Results.Ok(PlacementView(item, owner));
     }
 
@@ -113,7 +116,7 @@ public static class WorkspaceEndpoints
     {
         var owner = Owner(user);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var item = await db.Placements.SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && !item.IsArchived, ct);
+        var item = await db.Placements.SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && item.DeletedAtUtc == null && !item.IsArchived, ct);
         if (item is null) return await PlacementWriteDenied(id, db, ct);
 
         var fields = ReadPlacement(input);
@@ -134,7 +137,7 @@ public static class WorkspaceEndpoints
 
         var owner = Owner(user);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var item = await db.Placements.SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && !item.IsArchived, ct);
+        var item = await db.Placements.SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && item.DeletedAtUtc == null && !item.IsArchived, ct);
         if (item is null) return await PlacementWriteDenied(id, db, ct);
 
         if (published)
@@ -166,7 +169,7 @@ public static class WorkspaceEndpoints
     private static async Task<IResult> ListRequests(AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
     {
         var owner = Owner(user);
-        var items = await db.AdRequests.AsNoTracking().Where(item => item.OwnerId == owner && !item.IsArchived)
+        var items = await db.AdRequests.AsNoTracking().Where(item => item.OwnerId == owner && item.DeletedAtUtc == null && !item.IsArchived)
             .OrderByDescending(item => item.CreatedAtUtc).ThenByDescending(item => item.StartDate).ThenBy(item => item.Id)
             .ToListAsync(ct);
         return Results.Ok(items.Select(RequestView));
@@ -175,7 +178,7 @@ public static class WorkspaceEndpoints
     private static async Task<IResult> GetRequest(Guid id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
     {
         var owner = Owner(user);
-        var item = await db.AdRequests.AsNoTracking().Include(item => item.Photos).SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner, ct);
+        var item = await db.AdRequests.AsNoTracking().Include(item => item.Photos).SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && item.DeletedAtUtc == null, ct);
         return item is null ? Missing() : Results.Ok(RequestView(item));
     }
 
@@ -183,11 +186,11 @@ public static class WorkspaceEndpoints
         Guid id, AppDbContext db, ClaimsPrincipal user, PlacementMatcher matcher, CancellationToken ct)
     {
         var owner = Owner(user);
-        var request = await db.AdRequests.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && !item.IsArchived, ct);
+        var request = await db.AdRequests.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && item.DeletedAtUtc == null && !item.IsArchived, ct);
         if (request is null) return Missing();
 
         const int limit = 30;
-        var candidates = await db.Placements.AsNoTracking().Where(item => item.IsPublished && !item.IsArchived).ToListAsync(ct);
+        var candidates = await db.Placements.AsNoTracking().Where(item => item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null).ToListAsync(ct);
         var byId = candidates.ToDictionary(item => item.Id);
         var cityKey = RequestGeography.CityName(request.City)?.ToUpperInvariant();
         var countryKey = RequestGeography.CountryName(request.Country)?.ToUpperInvariant();
@@ -294,7 +297,7 @@ public static class WorkspaceEndpoints
         if (fields.Errors.Count > 0) return Results.ValidationProblem(fields.Errors);
 
         var owner = Owner(user);
-        var count = await db.AdRequests.Where(item => item.Id == id && item.OwnerId == owner && !item.IsCancelled && !item.IsArchived)
+        var count = await db.AdRequests.Where(item => item.Id == id && item.OwnerId == owner && !item.IsCancelled && !item.IsArchived && item.DeletedAtUtc == null)
             .ExecuteUpdateAsync(update => update
                 .SetProperty(item => item.Title, fields.Title)
                 .SetProperty(item => item.Description, fields.Description)
@@ -305,7 +308,7 @@ public static class WorkspaceEndpoints
                 .SetProperty(item => item.StartDate, input.StartDate)
                 .SetProperty(item => item.EndDate, input.EndDate), ct);
         if (count > 0) return Results.NoContent();
-        return await db.AdRequests.AnyAsync(item => item.Id == id && item.OwnerId == owner, ct)
+        return await db.AdRequests.AnyAsync(item => item.Id == id && item.OwnerId == owner && item.DeletedAtUtc == null, ct)
             ? Results.Conflict(new { message = "Отменённую или архивную заявку нельзя редактировать." })
             : Missing();
     }
@@ -313,14 +316,14 @@ public static class WorkspaceEndpoints
     private static async Task<IResult> CancelRequest(Guid id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
     {
         var owner = Owner(user);
-        var count = await db.AdRequests.Where(item => item.Id == id && item.OwnerId == owner && !item.IsArchived)
+        var count = await db.AdRequests.Where(item => item.Id == id && item.OwnerId == owner && item.DeletedAtUtc == null && !item.IsArchived)
             .ExecuteUpdateAsync(update => update.SetProperty(item => item.IsCancelled, true), ct);
         return count == 0 ? Missing() : Results.NoContent();
     }
 
     private static async Task<IResult> PlacementWriteDenied(Guid id, AppDbContext db, CancellationToken ct)
     {
-        return await db.Placements.AnyAsync(item => item.Id == id && item.IsPublished, ct)
+        return await db.Placements.AnyAsync(item => item.Id == id && item.IsPublished && item.DeletedAtUtc == null, ct)
             ? Results.Json(new { message = "Эту площадку может изменить только её владелец." }, statusCode: 403)
             : Missing();
     }
