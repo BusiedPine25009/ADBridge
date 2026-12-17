@@ -108,9 +108,10 @@ public sealed class PlacementMatcher(IConfiguration configuration)
 }
 
 public sealed record MatcherInput(MatcherRequest Request, MatcherPlacement[] Placements, int Limit);
-public sealed record MatcherRequest(string? CityKey, string? CountryKey, string? Format, long? BudgetKzt, int? Days);
-public sealed record MatcherPlacement(Guid Id, string? CityKey, string Format, long? PriceKzt, string PriceUnit, string? CountryKey, string? AudienceCountryKey);
-public sealed record MatcherItem(Guid Id, string[]? Reasons, string[]? Clarify);
+public sealed record MatcherRequest(string? CityKey, string? CountryKey, string? Format, long? BudgetKzt, int? Days, int? StartDay, int? EndDay);
+public sealed record MatcherPlacement(Guid Id, string? CityKey, string Format, long? PriceKzt, string PriceUnit, string? CountryKey, string? AudienceCountryKey, MatcherInterval[]? Bookings);
+public sealed record MatcherInterval(int StartDay, int EndDay);
+public sealed record MatcherItem(Guid Id, string[]? Reasons, string[]? Clarify, string? Availability);
 
 public sealed class MatcherException(string message, bool timedOut = false) : Exception(message)
 {

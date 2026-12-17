@@ -5,6 +5,8 @@ import { apiRequest } from './api'
 import { DataState, formatMoney, formatPeriod, useApiData } from './WorkspaceRecords'
 import type { AdRequest, Catalog } from './WorkspaceRecords'
 import Avatar from './Avatar'
+import { MatchAvailability } from './MatchAvailability'
+import type { Availability } from './MatchAvailability'
 import { OfferForm } from './TradingPages'
 import { useWriteAction } from './useWriteAction'
 
@@ -121,12 +123,12 @@ export function SubscriptionsPage() {
   const [requestId, setRequestId] = useState('')
   const search = new URLSearchParams({ author: authorId, q: filters.query, type: filters.kind, format: filters.format })
   const feed = useApiData<FeedPost[]>('/api/subscriptions/feed?' + search)
-  const ranked = useApiData<{ items: (Available & { explanation: string; clarify: string[] })[] }>(
+  const ranked = useApiData<{ items: (Available & { explanation: string; clarify: string[]; availability: Availability })[] }>(
     requestId ? '/api/subscriptions/placements/' + requestId + '/recommendations' : null,
   )
   const selectedAuthor = people.state.status === 'ready' ? people.state.data.find(person => person.id === authorId) : undefined
   const clarification: Record<string, string> = {
-    availability: 'доступность', price: 'цену', period: 'период', country: 'страну', audienceCountry: 'страну аудитории',
+    price: 'цену', period: 'период', country: 'страну', audienceCountry: 'страну аудитории',
   }
 
   return <main className="work-page profile-page subscriptions-page">
@@ -200,11 +202,15 @@ export function SubscriptionsPage() {
         <button className="button button-outline" onClick={ranked.reload}>Повторить подбор</button>
       </p>}
       {requestId && ranked.state.status === 'ready' && (ranked.state.data.items.length ? <div className="record-grid">
-        {ranked.state.data.items.map(site => <article className="record-card work-interactive-card" key={site.id}>
-          <h3><Link to={'/catalog/' + site.id}>{site.title} <ArrowUpRight size={16} aria-hidden="true" /></Link></h3>
-          {site.explanation && <p>{site.explanation}</p>}
-          {site.clarify.length > 0 && <p>Уточнить {site.clarify.map(field => clarification[field] ?? field).join(', ')}.</p>}
-        </article>)}
+        {ranked.state.data.items.map(site => {
+          const clarify = site.clarify.filter(field => field !== 'availability')
+          return <article className="record-card work-interactive-card" key={site.id}>
+            <h3><Link to={'/catalog/' + site.id}>{site.title} <ArrowUpRight size={16} aria-hidden="true" /></Link></h3>
+            {site.explanation && <p>{site.explanation}</p>}
+            <MatchAvailability status={site.availability} />
+            {clarify.length > 0 && <p>Уточнить {clarify.map(field => clarification[field] ?? field).join(', ')}.</p>}
+          </article>
+        })}
       </div> : <p className="record-message">В подписках нет площадок по этой заявке.</p>)}
     </section>
   </main>

@@ -14,10 +14,11 @@ using Json = nlohmann::json;
 struct Match {
     std::string id;
     std::optional<std::int64_t> totalCost;
+    std::string availability;
     int confirmedMatches = 0;
     bool clearPrice = false;
     std::vector<std::string> reasons;
-    std::vector<std::string> clarify{"availability"};
+    std::vector<std::string> clarify;
 };
 
 static std::int64_t positiveInteger(const Json& object, const char* field) {
@@ -42,12 +43,44 @@ static std::optional<std::int64_t> optionalNumber(const Json& object, const char
     return object.at(field).is_null() ? std::nullopt : std::optional{positiveInteger(object, field)};
 }
 
+struct DateInterval {
+    std::int64_t startDay;
+    std::int64_t endDay;
+};
+
+static bool intervalsOverlap(const DateInterval& first, const DateInterval& second) {
+    return first.startDay <= second.endDay && second.startDay <= first.endDay;
+}
+
+static std::optional<DateInterval> readRequestInterval(const Json& request) {
+    if (!request.contains("startDay") || !request.contains("endDay")) return std::nullopt;
+    const auto start = optionalNumber(request, "startDay");
+    const auto end = optionalNumber(request, "endDay");
+    if (!start || !end) return std::nullopt;
+    if (*start > *end) throw std::invalid_argument("reversed request interval");
+    return DateInterval{*start, *end};
+}
+
+static const char* bookingStatus(const Json& placement, const std::optional<DateInterval>& request) {
+    const auto bookings = placement.find("bookings");
+    if (!request || bookings == placement.end() || bookings->is_null()) return "unknown";
+    if (!bookings->is_array()) throw std::invalid_argument("expected bookings array");
+
+    for (const auto& booking : *bookings) {
+        const DateInterval interval{positiveInteger(booking, "startDay"), positiveInteger(booking, "endDay")};
+        if (interval.startDay > interval.endDay) throw std::invalid_argument("reversed booking interval");
+        if (intervalsOverlap(*request, interval)) return "busy";
+    }
+    return "no_overlap";
+}
+
 struct Criteria {
     std::optional<std::string> city;
     std::optional<std::string> country;
     std::optional<std::string> format;
     std::optional<std::int64_t> budget;
     std::optional<std::int64_t> days;
+    std::optional<DateInterval> interval;
 };
 
 static std::optional<Match> evaluatePlacement(const Json& placement, const Criteria& criteria) {
@@ -99,6 +132,8 @@ static std::optional<Match> evaluatePlacement(const Json& placement, const Crite
             ++match.confirmedMatches;
         }
     }
+    match.availability = bookingStatus(placement, criteria.interval);
+    if (match.availability == "unknown") match.clarify.insert(match.clarify.begin(), "availability");
     return match;
 }
 
@@ -117,7 +152,8 @@ static Json findMatches(const Json& input) {
     const auto& request = input.at("request");
     const Criteria criteria {
         optionalString(request, "cityKey"), optionalString(request, "countryKey"),
-        optionalString(request, "format"), optionalNumber(request, "budgetKzt"), optionalNumber(request, "days")
+        optionalString(request, "format"), optionalNumber(request, "budgetKzt"), optionalNumber(request, "days"),
+        readRequestInterval(request)
     };
     const auto limit = positiveInteger(input, "limit");
     const auto& placements = input.at("placements");
@@ -132,7 +168,8 @@ static Json findMatches(const Json& input) {
     auto output = Json::array();
     for (const auto& match : matches) {
         if (output.size() >= static_cast<std::uint64_t>(limit)) break;
-        output.push_back({{"id", match.id}, {"reasons", match.reasons}, {"clarify", match.clarify}});
+        output.push_back({{"id", match.id}, {"reasons", match.reasons}, {"clarify", match.clarify},
+                          {"availability", match.availability}});
     }
     return {{"matches", output}};
 }

@@ -77,40 +77,51 @@ python3 scripts/prepare-demo.py
 
 Для новой заявки достаточно названия. Если условия подбора пусты, выдача показывает до 30 опубликованных площадок в стабильном порядке. При указанной стране для блогера проверяются данные об аудитории, если они известны. Страну аудитории и доступность на даты при отсутствии данных нужно уточнить. Текущий каталог хранит ориентировочные цены, поэтому соответствие бюджету также уточняется.
 
-API проверяет владельца заявки, читает опубликованные площадки из SQLite и передаёт отдельному C++-модулю JSON через stdin. Модуль возвращает в stdout ID, коды причин и поля для уточнения. Необязательные поля передаются как `null`. Длительность вычисляется только по двум датам.
+API проверяет владельца заявки и читает опубликованные площадки из SQLite. Из согласованных сделок он выбирает действующие: с пустыми `CompletedAtUtc` и `CancelledAtUtc`. В C++ сведения о бронированиях передаются только как интервалы для ID площадки, без данных участников. Модуль получает JSON через stdin и возвращает в stdout ID, причины, поля для уточнения и статус `availability`.
 
-Чтобы запустить **сам модуль** без веб-запроса, соберите образ API и передайте пример JSON отдельному процессу:
+- `busy` — интервал заявки пересекается хотя бы с одним бронированием. Площадка остаётся в выдаче по прежним правилам.
+- `no_overlap` — совпадений с известными бронированиями нет. Пустой массив `bookings: []` тоже даёт этот статус при двух датах заявки.
+- `unknown` — хотя бы одна дата заявки отсутствует или данные о бронированиях недоступны (`bookings: null`).
+
+Бронирования сверяются на момент подбора. Правила отправки и принятия предложений остаются прежними.
+
+### Запуск C++ на Mac без Docker
+
+Нужны Apple Clang из Xcode Command Line Tools (`xcode-select --install`, если инструменты ещё не установлены) и библиотека [nlohmann/json из Homebrew](https://formulae.brew.sh/formula/nlohmann-json). Выполните из корня проекта:
 
 ```bash
-docker compose build api
-docker compose run --rm -T --no-deps --entrypoint /app/adbridge-matcher api <<'JSON'
+brew install nlohmann-json
+clang++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
+  -I "$(brew --prefix nlohmann-json)/include" \
+  src/ADBridge.Api/Matching/matcher.cpp -o /tmp/adbridge-matcher
+/tmp/adbridge-matcher <<'JSON'
 {
   "limit": 30,
-  "request": { "cityKey": "АЛМАТЫ", "countryKey": null, "format": "banner", "budgetKzt": 30000, "days": 3 },
+  "request": { "cityKey": "АЛМАТЫ", "countryKey": null, "format": "banner", "budgetKzt": 30000, "days": 3, "startDay": 20000, "endDay": 20002 },
   "placements": [
-    { "id": "daily-at-limit", "cityKey": "АЛМАТЫ", "format": "banner", "priceKzt": 10000, "priceUnit": "perDay", "countryKey": null, "audienceCountryKey": null },
-    { "id": "daily-over-limit", "cityKey": "АЛМАТЫ", "format": "banner", "priceKzt": 10001, "priceUnit": "perDay", "countryKey": null, "audienceCountryKey": null },
-    { "id": "estimate", "cityKey": "АЛМАТЫ", "format": "banner", "priceKzt": 45000, "priceUnit": "estimate", "countryKey": null, "audienceCountryKey": null }
+    { "id": "banner-busy", "cityKey": "АЛМАТЫ", "format": "banner", "priceKzt": 10000, "priceUnit": "perDay", "countryKey": null, "audienceCountryKey": null, "bookings": [{ "startDay": 20002, "endDay": 20006 }] },
+    { "id": "banner-next-day", "cityKey": "АЛМАТЫ", "format": "banner", "priceKzt": 10000, "priceUnit": "perDay", "countryKey": null, "audienceCountryKey": null, "bookings": [{ "startDay": 20003, "endDay": 20008 }] },
+    { "id": "daily-over-limit", "cityKey": "АЛМАТЫ", "format": "banner", "priceKzt": 10001, "priceUnit": "perDay", "countryKey": null, "audienceCountryKey": null, "bookings": [] },
+    { "id": "estimate", "cityKey": "АЛМАТЫ", "format": "banner", "priceKzt": 45000, "priceUnit": "estimate", "countryKey": null, "audienceCountryKey": null, "bookings": null }
   ]
 }
 JSON
 ```
 
-Ожидаемый вывод:
+Вывод (с переносами строк):
 
 ```json
 {"matches":[
-  {"id":"daily-at-limit","reasons":["same_city","same_format","within_budget"],"clarify":["availability"]},
-  {"id":"estimate","reasons":["same_city","same_format","price_estimate"],"clarify":["availability","price"]}
+  {"availability":"busy","clarify":[],"id":"banner-busy","reasons":["same_city","same_format","within_budget"]},
+  {"availability":"no_overlap","clarify":[],"id":"banner-next-day","reasons":["same_city","same_format","within_budget"]},
+  {"availability":"unknown","clarify":["availability","price"],"id":"estimate","reasons":["same_city","same_format","price_estimate"]}
 ]}
 ```
 
-Функция `evaluatePlacement` проверяет фильтры и считает подтверждённые совпадения по городу, формату, стране и сопоставимому бюджету.
-Функция `rankMatches` сортирует по числу совпадений, затем по наличию применимого тарифа, проверенной итоговой стоимости по возрастанию и ID для устойчивого порядка.
-Обе функции можно переиспользовать для другой выборки. Доступность и ориентировочная стоимость баллов не добавляют.
-Тариф `total` относится ко всему периоду, а `perDay` умножается на число дней с учётом обеих дат. В примере 30 000 ₸ ровно укладываются в бюджет.
-При `days: null` для дневной ставки возвращаются причина `period_required` и поле `period` для уточнения.
-За нормализацию, доступ к данным и проверку ответа модуля отвечает C#.
+`startDay` и `endDay` — номера дней `DateOnly.DayNumber + 1` (первый день 0001-01-01 имеет номер 1).
+`intervalsOverlap` включает обе границы, поэтому бронирование с дня 20002 пересекается с заявкой, а с дня 20003 — нет. `bookingStatus` определяет статус по списку интервалов.
+`evaluatePlacement` сохраняет фильтры по городу, формату, стране и сопоставимому бюджету. `rankMatches` сортирует по числу совпадений, наличию применимого тарифа, проверенной итоговой стоимости по возрастанию и ID.
+Тариф `total` относится ко всему периоду, а `perDay` умножается на число дней с учётом обеих дат. В примере 30 000 ₸ укладываются в бюджет, а 30 003 ₸ отсекаются. При `days: null` дневная ставка требует уточнить период. Ориентировочная цена не используется как итоговая.
 
 ## Черновики, фотографии и корзина
 
@@ -186,25 +197,25 @@ API в production использует те же настройки окруже
 
 В «Подписках» хронология строится по последнему объявлению владельца о свободной площадке.
 При выборе своей активной заявки C# ограничивает кандидатов опубликованными площадками из действующих подписок.
-В C++ уходят критерии и безопасный набор идентификаторов, форматов, ключей географии и цен.
-Далее применяются те же фильтры, ранжирование и стабильное разрешение равенства по ID, что в примере ПМ7 выше.
+В C++ уходят критерии и ограниченный набор идентификаторов, форматов, ключей географии, цен и интервалов бронирований.
+Далее применяются те же фильтры, проверка занятости и ранжирование, что в примере ПМ7 выше.
 
 Пример JSON для выбора баннера из подписок:
 
 ```json
 {
   "limit": 30,
-  "request": { "cityKey": null, "countryKey": null, "format": "banner", "budgetKzt": null, "days": null },
+  "request": { "cityKey": null, "countryKey": null, "format": "banner", "budgetKzt": null, "days": null, "startDay": null, "endDay": null },
   "placements": [
-    { "id": "local-banner", "cityKey": null, "format": "banner", "priceKzt": 25000, "priceUnit": "estimate", "countryKey": null, "audienceCountryKey": null }
+    { "id": "local-banner", "cityKey": null, "format": "banner", "priceKzt": 25000, "priceUnit": "estimate", "countryKey": null, "audienceCountryKey": null, "bookings": [] }
   ]
 }
 ```
 
 Модуль вернёт:
 
-\`\`\`json
-{"matches":[{"id":"local-banner","reasons":["same_format","price_estimate"],"clarify":["availability","price"]}]}
-\`\`\`
+```json
+{"matches":[{"availability":"unknown","clarify":["availability","price"],"id":"local-banner","reasons":["same_format","price_estimate"]}]}
+```
 
 Список по времени объявлений остаётся доступен при ошибке или недоступности модуля C++.

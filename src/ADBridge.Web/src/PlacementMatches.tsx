@@ -1,5 +1,7 @@
 import { ArrowLeft, ArrowUpRight, CalendarDays, Search } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
+import { MatchAvailability } from './MatchAvailability'
+import type { Availability } from './MatchAvailability'
 import { DataState, formatMoney, formatPeriod, useApiData } from './WorkspaceRecords'
 
 type PlacementMatch = {
@@ -11,6 +13,7 @@ type PlacementMatch = {
   priceLabel: string
   explanation: string
   clarify: string[]
+  availability: Availability
   canOffer: boolean
 }
 type MatchResults = {
@@ -23,7 +26,7 @@ type MatchResults = {
 }
 
 const clarificationLabels: Record<string, string> = {
-  availability: 'доступность на даты', price: 'итоговую цену', country: 'страну размещения',
+  price: 'итоговую цену', country: 'страну размещения',
   audienceCountry: 'страну аудитории', period: 'период размещения',
 }
 
@@ -45,19 +48,25 @@ export default function PlacementMatches() {
         </div>
       </section>
       {results.items.length > 0 ? <div className="record-grid" aria-label="Найденные площадки">
-        {results.items.map(item => <article key={item.id} className="record-card match-card">
-          <p className="record-meta">{item.city ? item.city + ' · ' : ''}{item.format}</p>
-          <h2>{item.title}</h2>
-          {item.explanation && <p className="match-explanation">{item.explanation}</p>}
-          <p className="match-explanation">Уточнить {item.clarify.map(field => clarificationLabels[field] ?? field).join(', ')}.</p>
-          <dl className="match-price"><div><dt>{item.priceLabel}</dt><dd>{formatMoney(item.priceKzt)}</dd></div></dl>
-          <div className="record-actions">
-          {item.canOffer && <Link className="button button-red" to={'/offers/new?' + new URLSearchParams({ request: id ?? '', placement: item.id })}>Предложить размещение</Link>}
-          <Link className="work-text-link" to={'/catalog/' + item.id}>
-            Открыть площадку <ArrowUpRight size={16} aria-hidden="true" />
-          </Link>
-          </div>
-        </article>)}
+        {results.items.map(item => {
+          const clarify = item.clarify.filter(field => field !== 'availability')
+          return <article key={item.id} className="record-card match-card">
+            <p className="record-meta">{item.city ? item.city + ' · ' : ''}{item.format}</p>
+            <h2>{item.title}</h2>
+            {item.explanation && <p className="match-explanation">{item.explanation}</p>}
+            <MatchAvailability status={item.availability} />
+            {clarify.length > 0 && <p className="match-explanation">
+              Уточнить {clarify.map(field => clarificationLabels[field] ?? field).join(', ')}.
+            </p>}
+            <dl className="match-price"><div><dt>{item.priceLabel}</dt><dd>{formatMoney(item.priceKzt)}</dd></div></dl>
+            <div className="record-actions">
+              {item.canOffer && <Link className="button button-red" to={'/offers/new?' + new URLSearchParams({ request: id ?? '', placement: item.id })}>Предложить размещение</Link>}
+              <Link className="work-text-link" to={'/catalog/' + item.id}>
+                Открыть площадку <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
+          </article>
+        })}
       </div> : <section className="work-panel work-empty">
         <span className="work-empty-icon"><Search size={21} aria-hidden="true" /></span>
         <h2>Подходящих площадок пока нет</h2>

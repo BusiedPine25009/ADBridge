@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using ADBridge.Api.Data;
 using ADBridge.Api.Matching;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace ADBridge.Api.Workspace;
@@ -225,12 +226,16 @@ public static class WorkspaceEndpoints
         var byId = candidates.ToDictionary(item => item.Id);
         var cityKey = RequestGeography.CityName(request.City)?.ToUpperInvariant();
         var countryKey = RequestGeography.CountryName(request.Country)?.ToUpperInvariant();
-        int? days = request.StartDate is { } start && request.EndDate is { } end
-            ? end.DayNumber - start.DayNumber + 1 : null;
+        // Use day numbers starting at 1 in the matcher protocol.
+        int? startDay = request.StartDate?.DayNumber + 1;
+        int? endDay = request.EndDate?.DayNumber + 1;
+        int? days = endDay - startDay + 1;
+        var bookings = days is null ? null : await ReadBookings(db, byId.Keys.ToArray(), ct);
         var input = new MatcherInput(
-            new MatcherRequest(cityKey, countryKey, request.Format, request.BudgetKzt, days),
+            new MatcherRequest(cityKey, countryKey, request.Format, request.BudgetKzt, days, startDay, endDay),
             candidates.Select(item => new MatcherPlacement(item.Id, PlacementCityKey(item), item.Format!,
-                item.PriceKzt, "estimate", RequestGeography.CountryName(item.Country)?.ToUpperInvariant(), null)).ToArray(), limit);
+                item.PriceKzt, "estimate", RequestGeography.CountryName(item.Country)?.ToUpperInvariant(), null,
+                bookings?.GetValueOrDefault(item.Id, []))).ToArray(), limit);
 
         try
         {
@@ -247,7 +252,19 @@ public static class WorkspaceEndpoints
 
                 var reasons = new List<string>();
                 var messages = new List<string>();
-                var clarify = new List<string> { "availability" };
+                var intervals = bookings?.GetValueOrDefault(item.Id, []);
+                var availability = match.Availability ?? throw InvalidMatch();
+                var validAvailability = availability switch
+                {
+                    "unknown" => intervals is null,
+                    "no_overlap" => intervals is not null,
+                    "busy" => intervals is { Length: > 0 },
+                    _ => false
+                };
+                if (!validAvailability) throw InvalidMatch();
+
+                var clarify = new List<string>();
+                if (availability == "unknown") clarify.Add("availability");
                 if (cityKey is not null)
                 {
                     reasons.Add("same_city");
@@ -274,7 +291,8 @@ public static class WorkspaceEndpoints
 
                 items.Add(new PlacementMatch(item.Id, item.Title, item.City,
                     Formats.GetValueOrDefault(item.Format!, item.Format!), item.PriceKzt,
-                    item.PriceKzt is null ? "Цена" : "Ориентировочная цена", string.Join(' ', messages), clarify, item.OwnerId != owner && !request.IsCancelled));
+                    item.PriceKzt is null ? "Цена" : "Ориентировочная цена", string.Join(' ', messages), clarify,
+                    availability, item.OwnerId != owner && !request.IsCancelled));
             }
 
             return Results.Ok(new
@@ -284,13 +302,34 @@ public static class WorkspaceEndpoints
                 endDate = request.EndDate,
                 noFilters = cityKey is null && countryKey is null && request.Format is null && request.BudgetKzt is null,
                 limit,
-                availabilityNote = "Доступность и условия размещения нужно уточнить у владельца площадки.",
                 items
             });
         }
         catch (MatcherException error)
         {
             return Results.Json(new { message = error.Message }, statusCode: error.TimedOut ? 504 : 502);
+        }
+    }
+
+    private static async Task<Dictionary<Guid, MatcherInterval[]>?> ReadBookings(
+        AppDbContext db, Guid[] placementIds, CancellationToken ct)
+    {
+        if (placementIds.Length == 0) return [];
+
+        try
+        {
+            var booked = await db.PlacementDeals.AsNoTracking()
+                .Where(deal => deal.CancelledAtUtc == null && deal.CompletedAtUtc == null &&
+                    placementIds.Contains(deal.Offer.PlacementId))
+                .Select(deal => new { deal.Offer.PlacementId, deal.StartDate, deal.EndDate })
+                .ToListAsync(ct);
+            return booked.GroupBy(deal => deal.PlacementId).ToDictionary(group => group.Key,
+                group => group.Select(deal => new MatcherInterval(deal.StartDate.DayNumber + 1, deal.EndDate.DayNumber + 1)).ToArray());
+        }
+        catch (SqliteException)
+        {
+            // The database provider logs the failed query. Matching can still use the catalogue.
+            return null;
         }
     }
 
@@ -415,7 +454,7 @@ public static class WorkspaceEndpoints
     private static Guid[] PhotoIds(IEnumerable<RecordPhoto> photos) =>
         photos.OrderBy(item => item.Position).ThenBy(item => item.Id).Select(item => item.Id).ToArray();
 
-    private sealed record PlacementMatch(Guid Id, string Title, string? City, string Format, long? PriceKzt, string PriceLabel, string Explanation, IReadOnlyList<string> Clarify, bool CanOffer);
+    private sealed record PlacementMatch(Guid Id, string Title, string? City, string Format, long? PriceKzt, string PriceLabel, string Explanation, IReadOnlyList<string> Clarify, string Availability, bool CanOffer);
     private sealed record PlacementValues(string Title, string? Description, string? City, string? Country, string? Address, string? Format, Dictionary<string, string[]> Errors);
     private sealed record PlacementInput(string? Title, string? Description, string? City, string? Format, long? PriceKzt, string? Country, string? Address, bool Publish = false);
     private sealed record PublicationInput(bool? IsPublished);
