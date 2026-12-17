@@ -63,7 +63,7 @@ public static class WorkspaceEndpoints
 
     private static async Task<IResult> ListPlacements(
         AppDbContext db, ClaimsPrincipal user, CancellationToken ct,
-        string? q = null, string? city = null, string? format = null, bool mine = false)
+        string? q = null, string? city = null, string? format = null, bool mine = false, bool drafts = false)
     {
         if (q?.Length > 120 || city?.Length > 80 || (format is not null && !Formats.ContainsKey(format)))
         {
@@ -73,6 +73,7 @@ public static class WorkspaceEndpoints
         var owner = Owner(user);
         var visible = db.Placements.AsNoTracking()
             .Where(item => item.DeletedAtUtc == null && !item.IsArchived && (mine ? item.OwnerId == owner : item.IsPublished));
+        if (mine && drafts) visible = visible.Where(item => !item.IsPublished && !item.WasPublished);
         var cities = (await visible.Where(item => item.City != null).Select(item => item.City!).Distinct().ToListAsync(ct))
             .DistinctBy(cityName => cityName.ToUpperInvariant())
             .OrderBy(cityName => cityName, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("ru"), true));
@@ -95,7 +96,7 @@ public static class WorkspaceEndpoints
         var items = await visible.OrderBy(item => item.TitleKey).ThenBy(item => item.Id)
             .Select(item => new PlacementResponse(
                 item.Id, item.Title, item.Description, item.City, item.Format, item.PriceKzt,
-                item.IsPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId,
+                item.IsPublished, item.WasPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId,
                 item.Photos.OrderBy(photo => photo.Position).ThenBy(photo => photo.Id).Select(photo => photo.Id).Take(1).ToArray()))
             .ToListAsync(ct);
         return Results.Ok(new { items, cities });
@@ -116,7 +117,11 @@ public static class WorkspaceEndpoints
         if (input.Publish) RequirePublication(fields.City, fields.Format, fields.Errors);
         if (fields.Errors.Count > 0) return Results.ValidationProblem(fields.Errors);
 
-        var item = new Placement { OwnerId = Owner(user), Title = fields.Title, TitleKey = fields.Title.ToUpperInvariant(), IsPublished = input.Publish };
+        var item = new Placement
+        {
+            OwnerId = Owner(user), Title = fields.Title, TitleKey = fields.Title.ToUpperInvariant(),
+            IsPublished = input.Publish, WasPublished = input.Publish
+        };
         ApplyPlacement(item, fields, input.PriceKzt);
         db.Placements.Add(item);
         await db.SaveChangesAsync(ct);
@@ -136,6 +141,7 @@ public static class WorkspaceEndpoints
         if (fields.Errors.Count > 0) return Results.ValidationProblem(fields.Errors);
         ApplyPlacement(item, fields, input.PriceKzt);
         item.IsPublished |= input.Publish;
+        item.WasPublished |= item.IsPublished;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.NoContent();
@@ -159,6 +165,7 @@ public static class WorkspaceEndpoints
             if (errors.Count > 0) return Results.ValidationProblem(errors);
         }
 
+        item.WasPublished |= item.IsPublished || published;
         item.IsPublished = published;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -400,7 +407,7 @@ public static class WorkspaceEndpoints
     private static IResult Missing() => Results.NotFound(new { message = "Запись не найдена или недоступна." });
 
     private static PlacementResponse PlacementView(Placement item, string owner) =>
-        new(item.Id, item.Title, item.Description, item.City, item.Format, item.PriceKzt, item.IsPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId, PhotoIds(item.Photos));
+        new(item.Id, item.Title, item.Description, item.City, item.Format, item.PriceKzt, item.IsPublished, item.WasPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId, PhotoIds(item.Photos));
 
     private static RequestResponse RequestView(AdRequest item) =>
         new(item.Id, item.Title, item.Description, item.City, item.Country, item.Format, item.BudgetKzt, item.StartDate, item.EndDate, item.IsCancelled, item.IsArchived, item.Audience, PhotoIds(item.Photos));
@@ -414,6 +421,6 @@ public static class WorkspaceEndpoints
     private sealed record PublicationInput(bool? IsPublished);
     private sealed record RequestValues(string Title, string? Description, string? City, string? Country, string? Format, Dictionary<string, string[]> Errors);
     private sealed record RequestInput(string? Title, string? Description, string? City, string? Country, string? Format, long? BudgetKzt, DateOnly? StartDate, DateOnly? EndDate);
-    private sealed record PlacementResponse(Guid Id, string Title, string? Description, string? City, string? Format, long? PriceKzt, bool IsPublished, bool IsMine, bool IsArchived, string? Country, string? Address, string OwnerId, Guid[] PhotoIds);
+    private sealed record PlacementResponse(Guid Id, string Title, string? Description, string? City, string? Format, long? PriceKzt, bool IsPublished, bool WasPublished, bool IsMine, bool IsArchived, string? Country, string? Address, string OwnerId, Guid[] PhotoIds);
     private sealed record RequestResponse(Guid Id, string Title, string? Description, string? City, string? Country, string? Format, long? BudgetKzt, DateOnly? StartDate, DateOnly? EndDate, bool IsCancelled, bool IsArchived, string? Audience, Guid[] PhotoIds);
 }

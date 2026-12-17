@@ -3,7 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f5f3ef" />
+    <meta name="theme-color" content="#f7f5f2" />
+    <link rel="icon" href="/adbridge-symbol.svg" type="image/svg+xml" />
+    <script>
+      (() => {
+        const root = document.documentElement
+        let theme, textSize
+        try {
+          theme = localStorage.getItem('adbridge.theme')
+          textSize = localStorage.getItem('adbridge.text-size')
+        } catch {}
+        root.dataset.themeChoice = theme === 'light' || theme === 'dark' ? theme : 'system'
+        root.dataset.theme = root.dataset.themeChoice === 'system'
+          ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          : root.dataset.themeChoice
+        root.dataset.textSize = textSize === 'large' || textSize === 'very-large' ? textSize : 'normal'
+        const background = root.dataset.theme === 'dark' ? '#191816' : '#f7f5f2'
+        root.style.backgroundColor = background
+        document.querySelector('meta[name="theme-color"]').content = background
+      })()
+    </script>
     <meta name="description" content="ADBridge помогает компаниям находить рекламу у блогеров и на транспорте." />
     <title>ADBridge — реклама там, где люди</title>
   </head>

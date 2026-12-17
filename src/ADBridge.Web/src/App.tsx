@@ -9,6 +9,8 @@ import type { FormEvent, ReactNode } from 'react'
 import { ArrowRight, ArrowUpRight, Check, CircleHelp, LockKeyhole, Menu, Radio, ShieldCheck, Sparkles, X } from 'lucide-react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
+import { AppearancePage, ThemeToggle } from './Appearance'
+import Brand from './Brand'
 import PlacementExamples from './PlacementExamples'
 import LandingFaq from './LandingFaq'
 import { CatalogPage, DataState, RecordDetail, RecordEditor, RequestsPage, useApiData } from './WorkspaceRecords'
@@ -27,7 +29,7 @@ type AuthContextValue = {
   login: (identifier: string, password: string, byPhone?: boolean) => Promise<void>
   register: (name: string, email: string, password: string) => Promise<void>
   logout: () => Promise<void>
-  updateName: (name: string) => void
+  updateProfile: (profile: Pick<User, 'name' | 'avatarId'>) => void
   refreshUser: () => Promise<void>
 }
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -60,7 +62,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
       const current = await apiRequest<CurrentUser>('/api/auth/me')
       setUser(current.user)
     },
-    updateName(name) { setUser(current => current ? { ...current, name } : current) },
+    updateProfile(profile) { setUser(current => current ? { ...current, ...profile } : current) },
     async logout() {
       await apiRequest('/api/auth/logout', { method: 'POST' })
       setUser(null)
@@ -98,9 +100,7 @@ function Footer() {
     <div className="container">
       <div className="site-footer-grid">
         <div className="site-footer-brand">
-          <Link className="brand" to="/" aria-label="ADBridge — главная">
-            <span className="brand-mark">A<span>.</span></span><span>ADBRIDGE</span>
-          </Link>
+          <Brand to="/" aria-label="ADBridge — главная" />
           <p>Платформа для тех, кто размещает рекламу или предоставляет рекламные площадки.</p>
         </div>
         <nav aria-label="Платформа">
@@ -125,17 +125,36 @@ function Footer() {
 function Header() {
   const { user, loading } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
+  const nav = useRef<HTMLElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const closeMenu = () => setMenuOpen(false)
-  return <header className="header"><div className="container header-inner">
-    <Link className="brand" to="/" aria-label="ADBridge — главная" onClick={closeMenu}><span className="brand-mark">A<span>.</span></span><span>ADBRIDGE</span></Link>
-    <button className="menu-toggle" aria-expanded={menuOpen} aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button>
-    <nav aria-label="Основная навигация" className={menuOpen ? 'nav nav-open' : 'nav'}>
+
+  useEffect(() => {
+    if (menuOpen) nav.current?.querySelector('a')?.focus()
+  }, [menuOpen])
+
+  return <header className="header" onKeyDown={event => {
+    if (event.key !== 'Escape' || !menuOpen) return
+    closeMenu()
+    menuButton.current?.focus()
+  }}><div className={'container header-inner' + (user ? ' header-signed-in' : '')}>
+    <Brand to="/" aria-label="ADBridge — главная" onClick={closeMenu} />
+    <nav ref={nav} id="public-nav" aria-label="Основная навигация" className={menuOpen ? 'nav nav-open' : 'nav'}>
       {publicLinks.map(link => <Link key={link.to} to={link.to} onClick={closeMenu}>{link.label}</Link>)}
-      {!loading && user && <Link className="button button-red nav-cta" to="/app" onClick={closeMenu}>Рабочее пространство <ArrowUpRight size={15} /></Link>}
       {!loading && !user && <Link className="nav-auth-link" to="/login" onClick={closeMenu}>Войти</Link>}
       {!loading && !user && <Link className="nav-auth-link" to="/register" onClick={closeMenu}>Регистрация</Link>}
       {!loading && !user && <Link className="button button-red nav-cta" to="/#examples" onClick={closeMenu}>Посмотреть примеры <ArrowUpRight size={15} /></Link>}
     </nav>
+    <div className="header-actions">
+      {user && <Link className="button button-red nav-cta" to="/app" onClick={closeMenu}>
+        Рабочее пространство <ArrowUpRight size={15} aria-hidden="true" />
+      </Link>}
+      <ThemeToggle />
+    </div>
+    <button ref={menuButton} type="button" className="menu-toggle" aria-controls="public-nav" aria-expanded={menuOpen}
+        aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'} onClick={() => setMenuOpen(!menuOpen)}>
+        {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+    </button>
   </div></header>
 }
 
@@ -183,7 +202,7 @@ function Home() {
     <PlacementExamples />
     <section data-reveal className="how section container" id="how"><div className="section-heading"><div><div className="eyebrow">ПОНЯТНЫЙ ПРОЦЕСС</div><h2>Как это <span>работает</span></h2></div><p>После входа доступны каталог площадок и личный список рекламных заявок.</p></div><div className="steps-grid"><article><span>01</span><h3>Создайте аккаунт</h3><p>Зарегистрируйтесь по имени, email и паролю.</p></article><article><span>02</span><h3>Откройте каталог</h3><p>Найдите площадку по названию, городу и формату или опубликуйте свою.</p></article><article><span>03</span><h3>Создайте заявку</h3><p>Запишите задачу, бюджет и даты размещения.</p></article></div><Link className="button button-red how-cta" to="/register">Перейти к регистрации <ArrowRight size={16}/></Link></section>
     <LandingFaq />
-    <section data-reveal className="cta-section container"><div className="cta-box"><div className="cta-spark"><Sparkles /></div><div className="eyebrow">ВАШ СЛЕДУЮЩИЙ ШАГ</div><h2>Начните с рабочего<br/>пространства.</h2><Link className="button button-light" to="/register">Создать аккаунт <ArrowUpRight size={17}/></Link><span className="cta-decoration">A.</span></div></section>
+    <section data-reveal className="cta-section container"><div className="cta-box"><div className="cta-spark"><Sparkles /></div><div className="eyebrow">ВАШ СЛЕДУЮЩИЙ ШАГ</div><h2>Начните с рабочего<br/>пространства.</h2><Link className="button button-light" to="/register">Создать аккаунт <ArrowUpRight size={17}/></Link></div></section>
   </main>
 }
 
@@ -273,8 +292,8 @@ function WorkspacePage() {
 }
 
 function AccountPage() {
-  const { user, updateName } = useAuth()
-  return user && <ProfilePage user={user} onNameChange={updateName} />
+  const { user, updateProfile } = useAuth()
+  return user && <ProfilePage user={user} onProfileChange={updateProfile} />
 }
 
 function AccountSettings() {
@@ -318,6 +337,7 @@ export default function App() {
       <Route path="/app" element={<WorkspacePage />} />
       <Route path="/account" element={<AccountPage />} />
       <Route path="/account/settings" element={<AccountSettings />} />
+      <Route path="/account/appearance" element={<AppearancePage />} />
       <Route path="/open-requests" element={<OpenRequestsPage />} />
       <Route path="/open-requests/:id" element={<OpenRequestPage />} />
       <Route path="/subscriptions" element={<SubscriptionsPage />} />

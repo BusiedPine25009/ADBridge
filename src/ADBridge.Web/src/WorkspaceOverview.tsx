@@ -26,7 +26,7 @@ export default function WorkspaceOverview({ user }: { user: WorkspaceUser }) {
         const published = catalog.items.filter(item => item.isPublished).length
         return <>
           <Metric icon={Eye} label="Опубликованные площадки" value={published} to="/catalog?mine=true" />
-          <Metric icon={EyeOff} label="Снятые с публикации" value={catalog.items.length - published} to="/catalog?mine=true" />
+          <Metric icon={EyeOff} label="Неопубликованные площадки" value={catalog.items.length - published} to="/catalog?mine=true" />
         </>
       }}</DataState>
       <DataState query={requests}>{items => {

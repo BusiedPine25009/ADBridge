@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Bell, ChevronDown, ClipboardList, Handshake, LayoutGrid, LogOut, Menu, MessageCircle, Settings, PanelsTopLeft, Send, ShieldCheck, Megaphone, UsersRound, Trash2, UserRound, X } from 'lucide-react'
+import { ArrowUpRight, Bell, ChevronDown, ClipboardList, Handshake, LayoutGrid, LogOut, Menu, MessageCircle, Palette, Settings, PanelsTopLeft, Send, ShieldCheck, Megaphone, UsersRound, Trash2, UserRound, X } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { ThemeToggle } from './Appearance'
+import Brand from './Brand'
+import Avatar from './Avatar'
 import { useApiData } from './WorkspaceRecords'
 import TrashNotice from './TrashNotice'
 import { restoredRecordUrl } from './trash'
 import type { OutletTrashContext, TrashRecord } from './trash'
 import './work-layout.css'
 
-export type WorkspaceUser = { name: string; email: string; isAdmin: boolean }
+export type WorkspaceUser = { name: string; email: string; isAdmin: boolean; avatarId: string | null }
 
 const sections = [
   { path: '/app', label: 'Обзор', icon: LayoutGrid },
@@ -33,17 +36,12 @@ function pageTitle(pathname: string) {
     return id === 'new' ? 'Создать заявку' : action === 'edit' ? 'Редактировать заявку' : 'Карточка заявки'
   }
   if (section === 'notifications') return 'Уведомления'
+  if (section === 'account' && id === 'appearance') return 'Внешний вид'
   if (section === 'account' && id === 'settings') return 'Настройки аккаунта'
   if (section === 'deals' && id) return 'Карточка сделки'
   if (section === 'profiles') return 'Профиль'
   if (section === 'offers' && id === 'new') return 'Новое предложение'
   return [...sections, adminSection].find(item => item.path === '/' + section)?.label ?? 'Рабочее пространство'
-}
-
-export function WorkspaceAvatar({ name }: { name: string }) {
-  const words = name.match(/[\p{L}\p{N}]+/gu) ?? []
-  const initials = words.slice(0, 2).map(part => Array.from(part)[0]).join('')
-  return <span className="work-avatar" aria-hidden="true">{initials.toLocaleUpperCase('ru') || 'A'}</span>
 }
 
 function WorkspaceNav({ isAdmin, offerCount, onNavigate }: { isAdmin: boolean; offerCount: number; onNavigate?: () => void }) {
@@ -65,13 +63,6 @@ function WorkspaceNav({ isAdmin, offerCount, onNavigate }: { isAdmin: boolean; o
       {link(adminSection)}
     </div>}
   </nav>
-}
-
-function WorkspaceBrand({ onNavigate }: { onNavigate?: () => void }) {
-  return <Link className="work-brand" to="/app" aria-label="ADBridge — рабочий обзор" onClick={onNavigate}>
-    <span aria-hidden="true">A<span>.</span></span>
-    <strong>ADBridge</strong>
-  </Link>
 }
 
 function AccountMenu({ user, logout }: { user: WorkspaceUser; logout: () => Promise<void> }) {
@@ -116,7 +107,7 @@ function AccountMenu({ user, logout }: { user: WorkspaceUser; logout: () => Prom
       event.currentTarget.querySelector('summary')?.focus()
     }}>
     <summary aria-label="Меню аккаунта">
-      <WorkspaceAvatar name={user.name} />
+      <Avatar name={user.name} avatarId={user.avatarId} />
       <span className="work-account-name">{user.name}</span>
       <ChevronDown size={15} aria-hidden="true" />
     </summary>
@@ -126,6 +117,8 @@ function AccountMenu({ user, logout }: { user: WorkspaceUser; logout: () => Prom
         <UserRound size={17} aria-hidden="true" />Личный кабинет
       </Link>
       <Link to="/account/settings"><Settings size={17} aria-hidden="true" />Настройки аккаунта</Link>
+      <Link to="/account/appearance"><Palette size={17} aria-hidden="true" />Внешний вид</Link>
+      <Link to="/" className="work-account-public"><ArrowUpRight size={17} aria-hidden="true" />О платформе</Link>
       <button type="button" disabled={busy} onClick={() => void signOut()}>
         <LogOut size={17} aria-hidden="true" />{busy ? 'Выходим…' : 'Выйти'}
       </button>
@@ -162,7 +155,7 @@ export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logo
   return <div className="work-layout">
     <a className="work-skip" href="#work-main">К содержанию</a>
     <aside className="work-sidebar">
-      <WorkspaceBrand />
+      <Brand className="work-brand" to="/app" aria-label="ADBridge — рабочий обзор" />
       <WorkspaceNav isAdmin={user.isAdmin} offerCount={offerCount} />
     </aside>
     <div className="work-body">
@@ -173,13 +166,15 @@ export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logo
               drawer.current?.showModal()
               setMenuOpen(true)
             }}><Menu size={21} aria-hidden="true" /></button>
+          <Brand className="work-mobile-brand" to="/app" aria-label="ADBridge — рабочий обзор" />
           <span>{pageTitle(pathname)}</span>
         </div>
         <div className="work-topbar-actions">
-          <Link to="/" className="work-public-link">О платформе <ArrowUpRight size={16} aria-hidden="true" /></Link>
+          <Link to="/" className="work-public-link" aria-label="О платформе"><span>О платформе</span><ArrowUpRight size={16} aria-hidden="true" /></Link>
           <Link to="/notifications" className="work-notification-button" aria-label={unread ? 'Уведомления · ' + unread + ' непрочитанных' : 'Уведомления'}>
             <Bell size={19} aria-hidden="true" />{unread > 0 && <span className="work-unread">{unread}</span>}
           </Link>
+          <ThemeToggle />
           <AccountMenu user={user} logout={logout} />
         </div>
       </header>
@@ -197,7 +192,7 @@ export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logo
       onClick={event => { if (event.target === event.currentTarget) closeDrawer() }}>
       <div className="work-drawer-panel">
         <div className="work-drawer-heading">
-          <WorkspaceBrand onNavigate={closeDrawer} />
+          <Brand className="work-brand" to="/app" aria-label="ADBridge — рабочий обзор" onClick={closeDrawer} />
           <button type="button" className="work-menu-button" onClick={closeDrawer} aria-label="Закрыть рабочее меню">
             <X size={21} aria-hidden="true" />
           </button>

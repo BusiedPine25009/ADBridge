@@ -6,13 +6,14 @@ import { apiRequest, sharedPhotoUrl } from './api'
 import { PhotoEditor, PlacementCover } from './RecordPhotos'
 import type { EditablePhoto } from './RecordPhotos'
 import { DataState, useApiData } from './WorkspaceRecords'
-import { WorkspaceAvatar } from './WorkLayout'
+import Avatar from './Avatar'
 import type { WorkspaceUser } from './WorkLayout'
 import { useWriteAction } from './useWriteAction'
 import { FollowButton } from './Marketplace'
 import RecordConfirmDialog from './RecordConfirmDialog'
 
 type Account = { id: string; name: string; description: string | null; city: string | null; avatarId: string | null }
+type ProfileIdentity = Pick<Account, 'name' | 'avatarId'>
 type Portfolio = { id: string; title: string; description: string | null; photoId: string | null; placementId: string | null }
 type Site = { id: string; title: string; city: string | null; coverId: string | null }
 type Profile = {
@@ -27,7 +28,7 @@ function writePhoto(form: FormData, photos: EditablePhoto[]) {
 }
 
 function ProfileEditor({ account, done, close }: {
-  account: Account; done: (name: string) => void; close: () => void
+  account: Account; done: (profile: ProfileIdentity) => void; close: () => void
 }) {
   const [photos, setPhotos] = useState<EditablePhoto[]>(account.avatarId ? [{ id: account.avatarId }] : [])
   const [photoError, setPhotoError] = useState('')
@@ -39,8 +40,8 @@ function ProfileEditor({ account, done, close }: {
     const data = new FormData(event.currentTarget)
     writePhoto(data, photos)
     void action.run(async () => {
-      await apiRequest('/api/profiles/me', { method: 'PUT', body: data })
-      done(String(data.get('name')).trim())
+      const profile = await apiRequest<ProfileIdentity>('/api/profiles/me', { method: 'PUT', body: data })
+      done(profile)
     })
   }
 
@@ -124,7 +125,7 @@ function PortfolioCard({ entry, editable, edit, changed }: {
   </article>
 }
 
-export function ProfilePage({ user, onNameChange }: { user?: WorkspaceUser; onNameChange?: (name: string) => void }) {
+export function ProfilePage({ user, onProfileChange }: { user?: WorkspaceUser; onProfileChange?: (profile: ProfileIdentity) => void }) {
   const { id } = useParams()
   const own = !!user
   const query = useApiData<Profile>('/api/profiles/' + (own ? 'me' : encodeURIComponent(id ?? '')))
@@ -155,8 +156,7 @@ export function ProfilePage({ user, onNameChange }: { user?: WorkspaceUser; onNa
       return <>
       <section className="work-panel deal-panel">
         <div className="profile-summary">
-          {profile.account.avatarId ? <img className="profile-avatar" src={sharedPhotoUrl(profile.account.avatarId)} alt="" />
-            : <WorkspaceAvatar name={profile.account.name} />}
+          <Avatar name={profile.account.name} avatarId={profile.account.avatarId} />
           <div><h2>{profile.account.name}</h2>{profile.account.city && <p>{profile.account.city}</p>}</div>
         </div>
         <dl className="profile-follow-counts">
@@ -169,8 +169,8 @@ export function ProfilePage({ user, onNameChange }: { user?: WorkspaceUser; onNa
           <span>Оценок · {profile.rating.count}</span>
         </p> : <p>Оценок пока нет.</p>}
         {!own && !profile.isMine && <FollowButton id={profile.account.id} following={profile.isFollowing} changed={query.reload} />}
-        {editing && <ProfileEditor account={profile.account} close={closeEditor} done={name => {
-          onNameChange?.(name)
+        {editing && <ProfileEditor account={profile.account} close={closeEditor} done={saved => {
+          onProfileChange?.(saved)
           closeEditor()
           query.reload()
         }} />}

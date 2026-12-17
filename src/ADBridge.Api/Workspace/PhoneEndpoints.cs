@@ -98,7 +98,7 @@ internal static class PhoneEndpoints
         if (!(await users.AddToRoleAsync(user, "User")).Succeeded) return Results.Problem("Не удалось назначить роль.");
         await transaction.CommitAsync(ct);
         await signIn.SignInAsync(user, isPersistent: true);
-        return Results.Ok(new CurrentUserResponse(true, new UserResponse(user.Name, "", false)));
+        return Results.Ok(new CurrentUserResponse(true, new UserResponse(user.Name, "", false, user.AvatarId)));
     }
 
     private static async Task<IResult> Login(LoginInput input, AppDbContext db, UserManager<AppUser> users,
@@ -111,7 +111,7 @@ internal static class PhoneEndpoints
             return Results.Json(new { message = "Неверный номер или пароль." }, statusCode: 401);
 
         return Results.Ok(new CurrentUserResponse(true, new UserResponse(user.Name, user.Email ?? "",
-            await users.IsInRoleAsync(user, "Admin"))));
+            await users.IsInRoleAsync(user, "Admin"), user.AvatarId)));
     }
 
     private static async Task<IResult> LinkNumber(ConfirmInput input, ClaimsPrincipal principal,

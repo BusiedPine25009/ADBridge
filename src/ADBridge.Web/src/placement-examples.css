@@ -1,6 +1,7 @@
 .placement-controls {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 14px;
 }
@@ -13,22 +14,22 @@
   min-width: 44px;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid #66625e;
+  border: 1px solid var(--inverse-line);
   border-radius: 7px;
-  background: #323230;
-  color: white;
-  font-size: 13px;
+  background: var(--inverse-surface);
+  color: var(--on-action);
+  font-size: 0.8125rem;
   font-weight: 700;
   cursor: pointer;
 }
 
 .placement-controls button:hover {
-  background: #4a4845;
+  background: var(--inverse-hover);
 }
 
 .placement-controls button:focus-visible,
 .placement-viewport:focus-visible {
-  outline: 2px solid white;
+  outline: 2px solid var(--on-action);
   outline-offset: 3px;
 }
 
@@ -36,7 +37,7 @@
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   border-radius: 13px;
-  scrollbar-color: #77736e #252524;
+  scrollbar-color: var(--inverse-muted) var(--inverse);
   scrollbar-width: thin;
 }
 
@@ -52,7 +53,7 @@
   flex: 0 0 calc((100% - 32px) / 3);
   min-width: 0;
   overflow: hidden;
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   border-radius: 13px;
 }
@@ -62,7 +63,7 @@
   width: 100%;
   aspect-ratio: 3 / 2;
   object-fit: contain;
-  background: #e6e8e3;
+  background: var(--surface-subtle);
 }
 
 .placement-card-copy {
@@ -73,21 +74,21 @@
   display: inline-block;
   padding: 4px 7px;
   border-radius: 4px;
-  background: #fff0ef;
+  background: var(--accent-surface);
   color: var(--red);
-  font: 500 10px 'DM Mono', monospace;
+  font: 500 0.625rem 'DM Mono', monospace;
 }
 
 .placement-card-copy h3 {
   margin: 10px 0 6px;
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1.25;
 }
 
 .placement-card-copy p {
   margin: 0;
-  color: #635f59;
-  font-size: 13px;
+  color: var(--muted);
+  font-size: 0.8125rem;
   line-height: 1.6;
 }
 

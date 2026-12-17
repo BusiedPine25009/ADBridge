@@ -244,7 +244,7 @@ app.Run();
 
 static async Task<UserResponse> ToResponseAsync(AppUser user, UserManager<AppUser> users)
 {
-    return new UserResponse(user.Name, user.Email ?? string.Empty, await users.IsInRoleAsync(user, "Admin"));
+    return new UserResponse(user.Name, user.Email ?? string.Empty, await users.IsInRoleAsync(user, "Admin"), user.AvatarId);
 }
 
 static Dictionary<string, string[]> ToErrors(IEnumerable<IdentityError> errors)

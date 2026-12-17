@@ -14,6 +14,7 @@ public sealed class Placement
     public string? Address { get; set; }
     public long? PriceKzt { get; set; }
     public bool IsPublished { get; set; }
+    public bool WasPublished { get; set; }
     public bool IsArchived { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
     public List<RecordPhoto> Photos { get; } = [];

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ArrowLeft, ArrowUpRight, Plus, Search, SlidersHorizontal } from 'lucide-react'
-import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest } from './api'
 import { PhotoEditor, PhotoGallery, PlacementCover } from './RecordPhotos'
 import type { EditablePhoto } from './RecordPhotos'
@@ -13,7 +13,7 @@ import type { OutletTrashContext } from './trash'
 import './workspace-records.css'
 
 type BaseRecord = { id: string; title: string; photoIds: string[]; isArchived: boolean }
-export type Placement = BaseRecord & { description: string | null; city: string | null; country: string | null; address: string | null; format: string | null; priceKzt: number | null; isPublished: boolean; isMine: boolean; ownerId: string }
+export type Placement = BaseRecord & { description: string | null; city: string | null; country: string | null; address: string | null; format: string | null; priceKzt: number | null; isPublished: boolean; wasPublished: boolean; isMine: boolean; ownerId: string }
 export type AdRequest = BaseRecord & {
   description: string | null; city: string | null; country: string | null; format: string | null
   budgetKzt: number | null; startDate: string | null; endDate: string | null; isCancelled: boolean; audience: string | null
@@ -27,6 +27,14 @@ const config = {
   placement: { route: '/catalog', endpoint: '/api/placements', list: 'Каталог площадок', add: 'Добавить площадку', edit: 'Редактировать площадку' },
   request: { route: '/requests', endpoint: '/api/ad-requests', list: 'Мои заявки', add: 'Создать заявку', edit: 'Редактировать заявку' },
 }
+const myPlacementsUrl = '/catalog?mine=true'
+const draftsUrl = myPlacementsUrl + '&drafts=true'
+
+function placementStatus(item: Placement) {
+  if (item.isPublished) return 'Опубликована'
+  return item.wasPublished ? 'Снята с публикации' : 'Черновик'
+}
+
 const tenge = new Intl.NumberFormat('ru', { maximumFractionDigits: 0 })
 const dates = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const formatDate = (date: string) => dates.format(new Date(date))
@@ -101,7 +109,7 @@ function PlacementCard({ item, formats }: { item: Placement; formats: Formats })
     <p className="record-preview">{item.description}</p>
     <div className="record-card-bottom">
       <strong>{formatMoney(item.priceKzt)}</strong>
-      {item.isMine && <span className="record-tag">{item.isPublished ? 'Моя площадка' : 'Черновик'}</span>}
+      {item.isMine && <span className="record-tag">{item.isPublished ? 'Моя площадка' : placementStatus(item)}</span>}
     </div>
   </article>
 }
@@ -109,21 +117,25 @@ function PlacementCard({ item, formats }: { item: Placement; formats: Formats })
 export function CatalogPage() {
   const [params, setParams] = useSearchParams()
   const mine = params.get('mine') === 'true'
+  const drafts = mine && params.get('drafts') === 'true'
+  const { state } = useLocation()
+  const savedDraft = drafts && (state as { savedDraft?: string } | null)?.savedDraft
   const filterKey = params.toString()
   const query = useApiData<Catalog>('/api/placements' + (filterKey ? '?' + filterKey : ''))
   const formats = useApiData<Formats>('/api/placement-formats')
-  const [knownCities, setKnownCities] = useState<{ mine: boolean; items: string[] }>()
+  const [knownCities, setKnownCities] = useState<{ mine: boolean; drafts: boolean; items: string[] }>()
   const cities = query.state.status === 'ready' ? query.state.data.cities
-    : knownCities?.mine === mine ? knownCities.items : []
+    : knownCities?.mine === mine && knownCities.drafts === drafts ? knownCities.items : []
   useEffect(() => {
-    if (query.state.status === 'ready') setKnownCities({ mine, items: query.state.data.cities })
-  }, [mine, query.state])
+    if (query.state.status === 'ready') setKnownCities({ mine, drafts, items: query.state.data.cities })
+  }, [mine, drafts, query.state])
 
   function submitFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const next = new URLSearchParams()
     if (mine) next.set('mine', 'true')
+    if (drafts) next.set('drafts', 'true')
     for (const key of ['q', 'city', 'format']) {
       const value = String(form.get(key) ?? '').trim()
       if (value) next.set(key, value)
@@ -140,8 +152,12 @@ export function CatalogPage() {
       <div className="work-panel catalog-tools">
         <nav className="record-tabs" aria-label="Разделы каталога">
           <Link to="/catalog" aria-current={!mine ? 'page' : undefined}>Опубликованные</Link>
-          <Link to="/catalog?mine=true" aria-current={mine ? 'page' : undefined}>Мои площадки</Link>
+          <Link to={myPlacementsUrl} aria-current={mine ? 'page' : undefined}>Мои площадки</Link>
         </nav>
+        {mine && <nav className="record-tabs record-subtabs" aria-label="Мои площадки">
+          <Link to={myPlacementsUrl} aria-current={!drafts ? 'page' : undefined}>Все мои площадки</Link>
+          <Link to={draftsUrl} aria-current={drafts ? 'page' : undefined}>Черновики</Link>
+        </nav>}
         <form className="catalog-filters record-fields" onSubmit={submitFilters} key={filterKey}>
           <label>Название<input name="q" defaultValue={params.get('q') ?? ''} maxLength={120} placeholder="Поиск по названию" /></label>
           <div className="record-field">
@@ -161,17 +177,21 @@ export function CatalogPage() {
           <div className="filter-actions">
             <button className="button button-dark"><Search size={16} aria-hidden="true" />Найти</button>
             {(params.has('q') || params.has('city') || params.has('format')) && (
-              <Link className="filter-reset" to={mine ? '/catalog?mine=true' : '/catalog'}>Сбросить</Link>
+              <Link className="filter-reset" to={drafts ? draftsUrl : mine ? myPlacementsUrl : '/catalog'}>Сбросить</Link>
             )}
           </div>
         </form>
       </div>
+      {savedDraft && <div className="draft-saved">
+        <p className="record-notice" role="status">Черновик сохранён.</p>
+        <Link className="work-text-link" to={'/catalog/' + savedDraft}>Открыть черновик <ArrowUpRight size={15} aria-hidden="true" /></Link>
+      </div>}
       <DataState query={query}>{catalog => catalog.items.length > 0
         ? <div className="record-grid">{catalog.items.map(item => <PlacementCard key={item.id} item={item} formats={items} />)}</div>
         : <p className="record-message" role="status">
           {params.has('q') || params.has('city') || params.has('format')
             ? 'Площадки по этим фильтрам не найдены.'
-            : mine ? 'У вас пока нет площадок.' : 'В каталоге пока нет опубликованных площадок.'}
+            : drafts ? 'У вас пока нет черновиков.' : mine ? 'У вас пока нет площадок.' : 'В каталоге пока нет опубликованных площадок.'}
         </p>}
       </DataState>
     </>}</DataState>
@@ -369,7 +389,7 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
             {!isPlacement && <div><dt>Период размещения</dt><dd>{formatPeriod(item.startDate, item.endDate)}</dd></div>}
             {isPlacement && item.address && <div><dt>Адрес</dt><dd>{item.address}</dd></div>}
             <div><dt>Статус</dt><dd>{item.isArchived ? 'В архиве' : isPlacement
-              ? item.isPublished ? 'Опубликована' : 'Черновик'
+              ? placementStatus(item)
               : item.isCancelled ? 'Отменена' : 'Активна'}</dd></div>
           </dl>
           {item.description && <><h2>Описание</h2><p className="record-description">{item.description}</p></>}
@@ -426,6 +446,7 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
   const geography = useApiData<Geography>('/api/request-geography').state
   const request = item && 'budgetKzt' in item ? item : undefined
   const site = item && 'priceKzt' in item ? item : undefined
+  const isDraft = placement && !site?.isPublished && !site?.wasPublished
   const [params] = useSearchParams()
   const [savedId, setSavedId] = useState(item?.id)
   const saving = useRef(false)
@@ -495,7 +516,8 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
         stage = 'publish'
         await apiRequest(endpoint + '/' + id + '/publication', { method: 'PUT', body: JSON.stringify({ isPublished: true }) })
       }
-      navigate(route + '/' + id)
+      if (isDraft && !publish) navigate(draftsUrl, { state: { savedDraft: id } })
+      else navigate(route + '/' + id)
     } catch (reason) {
       if (stage === 'photos') setPhotoError(errorText(reason) + ' Текст сохранён. Можно повторить сохранение.')
       else setError(errorText(reason))
@@ -546,7 +568,7 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="record-actions">
         <button className={'button ' + (placement && !site?.isPublished && params.get('publish') === 'true' ? 'button-outline' : 'button-red')}
-          disabled={busy}>{busy ? 'Сохраняем…' : placement && !site?.isPublished ? 'Сохранить черновик' : item ? 'Сохранить изменения' : 'Создать заявку'}</button>
+          disabled={busy}>{busy ? 'Сохраняем…' : isDraft ? 'Сохранить черновик' : item ? 'Сохранить изменения' : 'Создать заявку'}</button>
         {placement && !site?.isPublished && <button type="submit" value="publish" className={'button ' +
           (params.get('publish') === 'true' ? 'button-red' : 'button-outline')} disabled={busy}>Опубликовать</button>}
         <Link className="button button-outline" to={savedId ? route + '/' + savedId : route}>Назад</Link>

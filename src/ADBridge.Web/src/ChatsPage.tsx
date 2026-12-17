@@ -1,9 +1,8 @@
 import { ArrowLeft, ArrowUpRight, MessageCircle } from 'lucide-react'
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom'
-import { sharedPhotoUrl } from './api'
 import { DealChat } from './DealChat'
 import { DataState, useApiData } from './WorkspaceRecords'
-import { WorkspaceAvatar } from './WorkLayout'
+import Avatar from './Avatar'
 import './chats.css'
 
 type Chat = {
@@ -15,12 +14,6 @@ type Chat = {
   partner: { id: string; name: string; avatarId: string | null } | null
   lastText: string | null
   updatedAt: string
-}
-
-function Avatar({ chat }: { chat: Chat }) {
-  return chat.partner?.avatarId
-    ? <img className="chat-avatar" alt="" src={sharedPhotoUrl(chat.partner.avatarId)} />
-    : <WorkspaceAvatar name={chat.partner?.name ?? 'Участник сделки'} />
 }
 
 export default function ChatsPage() {
@@ -35,7 +28,7 @@ export default function ChatsPage() {
         <nav className="work-panel chats-sidebar" aria-label="Диалоги">
           {chats.length === 0 && <p>Чаты появятся после принятия предложения.</p>}
           {chats.map(chat => <NavLink className="chat-row" to={'/chats/' + chat.id} key={chat.id}>
-            <Avatar chat={chat} />
+            <Avatar name={chat.partner?.name ?? 'Участник сделки'} avatarId={chat.partner?.avatarId} />
             <span className="chat-summary">
               <strong>{chat.partner?.name ?? 'Участник сделки'}</strong>
               <span>{chat.placementTitle}</span>
@@ -48,7 +41,7 @@ export default function ChatsPage() {
           {active ? <>
             <header className="chat-header">
               <Link className="chat-back" to="/chats" aria-label="Назад к чатам"><ArrowLeft size={21} /></Link>
-              <Avatar chat={active} />
+              <Avatar name={active.partner?.name ?? 'Участник сделки'} avatarId={active.partner?.avatarId} />
               <div className="chat-summary">
                 <h2>{active.partner?.name ?? 'Участник сделки'}</h2>
                 <Link className="work-text-link" to={'/deals/' + active.recentDealId}>{active.placementTitle} <ArrowUpRight size={15} aria-hidden="true" /></Link>

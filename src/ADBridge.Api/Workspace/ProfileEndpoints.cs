@@ -86,7 +86,7 @@ internal static class ProfileEndpoints
             if (old is not null) db.SharedPhotos.Remove(old);
         }, transaction, ct);
         if (old is not null) storage.Remove([old.Id]);
-        return Results.NoContent();
+        return Results.Ok(new { account.Name, account.AvatarId });
     }
 
     private static async Task<IResult> SaveEntry(Guid id, HttpRequest request, AppDbContext db, PhotoStorage storage,

@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, Bell, Plus } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bell, Plus, UsersRound } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { apiRequest, sharedPhotoUrl } from './api'
+import { apiRequest } from './api'
 import { DataState, formatMoney, formatPeriod, useApiData } from './WorkspaceRecords'
 import type { AdRequest, Catalog } from './WorkspaceRecords'
-import { WorkspaceAvatar } from './WorkLayout'
+import Avatar from './Avatar'
 import { OfferForm } from './TradingPages'
 import { useWriteAction } from './useWriteAction'
 
@@ -129,8 +129,24 @@ export function SubscriptionsPage() {
     availability: 'доступность', price: 'цену', period: 'период', country: 'страну', audienceCountry: 'страну аудитории',
   }
 
-  return <main className="work-page profile-page">
+  return <main className="work-page profile-page subscriptions-page">
     <div className="work-page-heading"><h1>Подписки</h1></div>
+    <DataState query={people}>{authors => {
+      const visible = authors.filter(author => author.name.toLocaleLowerCase('ru').includes(authorSearch.trim().toLocaleLowerCase('ru')))
+      return <div className="subscription-authors" role="group" aria-label="Авторы подписок">
+        <button type="button" className="subscription-author" aria-pressed={!authorId} onClick={() => setAuthorId('')}>
+          <span className="work-avatar" aria-hidden="true"><UsersRound size={18} /></span><span>Все</span>
+        </button>
+        {visible.map(author => <button type="button" className="subscription-author" aria-pressed={authorId === author.id}
+          key={author.id} onClick={() => setAuthorId(author.id)}>
+          <Avatar name={author.name} avatarId={author.avatarId} />
+          <span>{author.name}</span>
+        </button>)}
+        {visible.length === 0 && <p className="subscription-empty" role="status">
+          {authors.length ? 'Авторы по этому имени не найдены.' : 'У вас пока нет подписок.'}
+        </p>}
+      </div>
+    }}</DataState>
     <section className="work-panel subscription-controls record-fields" aria-label="Поиск и фильтры">
       <label>Поиск автора<input value={authorSearch} maxLength={120}
         onChange={event => setAuthorSearch(event.target.value)} /></label>
@@ -145,23 +161,8 @@ export function SubscriptionsPage() {
           <option key={key} value={key}>{label}</option>)}
       </select></div>
     </section>
-    <DataState query={people}>{authors => {
-      const visible = authors.filter(author => author.name.toLocaleLowerCase('ru').includes(authorSearch.trim().toLocaleLowerCase('ru')))
-      return <div className="subscription-authors" aria-label="Авторы подписок">
-        <button type="button" className="subscription-author" aria-pressed={!authorId} onClick={() => setAuthorId('')}>
-          <span className="work-avatar">Все</span><span>Все</span>
-        </button>
-        {visible.map(author => <button type="button" className="subscription-author" aria-pressed={authorId === author.id}
-          key={author.id} onClick={() => setAuthorId(author.id)}>
-          {author.avatarId ? <img className="chat-avatar" src={sharedPhotoUrl(author.avatarId)} alt="" />
-            : <WorkspaceAvatar name={author.name} />}
-          <span>{author.name}</span>
-        </button>)}
-        {visible.length === 0 && <p>{authors.length ? 'Авторы по этому имени не найдены.' : 'Новые подписки появятся здесь.'}</p>}
-      </div>
-    }}</DataState>
     <section className="profile-section">
-      <div className="profile-section-heading"><h2>{selectedAuthor ? 'Публикации автора' : 'Все публикации'}</h2>
+      <div className="profile-section-heading"><h2>{selectedAuthor ? 'Публикации · ' + selectedAuthor.name : 'Все публикации'}</h2>
         {selectedAuthor && <Link className="work-text-link" to={'/profiles/' + selectedAuthor.id}>
           Профиль автора <ArrowUpRight size={15} aria-hidden="true" />
         </Link>}

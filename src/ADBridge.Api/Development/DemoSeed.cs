@@ -121,7 +121,8 @@ internal static class DemoSeed
             CityKey = city.ToUpperInvariant(),
             Format = format,
             PriceKzt = price,
-            IsPublished = true
+            IsPublished = true,
+            WasPublished = true
         });
     }
 
