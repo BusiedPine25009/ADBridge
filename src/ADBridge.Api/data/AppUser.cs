@@ -4,5 +4,9 @@ namespace ADBridge.Api.Data;
 
 public sealed class AppUser : IdentityUser
 {
+    public string? ProfileDescription { get; set; }
+    public string? ProfileCity { get; set; }
+    public Guid? AvatarId { get; set; }
+
     public string Name { get; set; } = string.Empty;
 }

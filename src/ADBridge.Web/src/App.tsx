@@ -1,3 +1,7 @@
+import { ProfilePage } from './ProfilePage'
+import { NotificationsPage, OpenRequestPage, OpenRequestsPage, SubscriptionsPage } from './Marketplace'
+import ChatsPage from './ChatsPage'
+import { DealPage } from './DealPage'
 import TrashPage from './TrashPage'
 import { DealsPage, OfferEditor, OffersPage } from './TradingPages'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
@@ -8,10 +12,11 @@ import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 
 import PlacementExamples from './PlacementExamples'
 import LandingFaq from './LandingFaq'
 import { CatalogPage, DataState, RecordDetail, RecordEditor, RequestsPage, useApiData } from './WorkspaceRecords'
-import WorkLayout, { WorkspaceAvatar } from './WorkLayout'
+import WorkLayout from './WorkLayout'
 import type { WorkspaceUser } from './WorkLayout'
 import WorkspaceOverview from './WorkspaceOverview'
 import PlacementMatches from './PlacementMatches'
+import { LinkedPhone, PhoneCodeForm } from './PhoneForms'
 import { apiRequest } from './api'
 
 type User = WorkspaceUser
@@ -19,9 +24,11 @@ type CurrentUser = { authenticated: boolean; user: User | null }
 type AuthContextValue = {
   user: User | null
   loading: boolean
-  login: (email: string, password: string) => Promise<void>
+  login: (identifier: string, password: string, byPhone?: boolean) => Promise<void>
   register: (name: string, email: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  updateName: (name: string) => void
+  refreshUser: () => Promise<void>
 }
 const AuthContext = createContext<AuthContextValue | null>(null)
 
@@ -39,14 +46,21 @@ function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthContextValue = {
     user,
     loading,
-    async login(email, password) {
-      const current = await apiRequest<CurrentUser>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
+    async login(identifier, password, byPhone) {
+      const endpoint = byPhone ? '/api/auth/phone/login' : '/api/auth/login'
+      const body = byPhone ? { number: identifier, password } : { email: identifier, password }
+      const current = await apiRequest<CurrentUser>(endpoint, { method: 'POST', body: JSON.stringify(body) })
       setUser(current.user)
     },
     async register(name, email, password) {
       const current = await apiRequest<CurrentUser>('/api/auth/register', { method: 'POST', body: JSON.stringify({ name, email, password }) })
       setUser(current.user)
     },
+    async refreshUser() {
+      const current = await apiRequest<CurrentUser>('/api/auth/me')
+      setUser(current.user)
+    },
+    updateName(name) { setUser(current => current ? { ...current, name } : current) },
     async logout() {
       await apiRequest('/api/auth/logout', { method: 'POST' })
       setUser(null)
@@ -207,6 +221,7 @@ function AuthLayout({ children, eyebrow, title, text }: { children: ReactNode; e
 }
 function LoginPage() {
   const { login } = useAuth()
+  const [byPhone, setByPhone] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
   const [error, setError] = useState('')
@@ -215,16 +230,24 @@ function LoginPage() {
     event.preventDefault(); setError(''); setBusy(true)
     const data = new FormData(event.currentTarget)
     try {
-      await login(String(data.get('email')), String(data.get('password')))
+      await login(String(data.get('identifier')), String(data.get('password')), byPhone)
       const from = (location.state as { from?: { pathname: string; search: string; hash: string } } | null)?.from
       navigate(from ?? '/app', { replace: true })
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Не удалось войти.') }
     finally { setBusy(false) }
   }
-  return <AuthLayout eyebrow="С ВОЗВРАЩЕНИЕМ" title="Войти в аккаунт." text="Рабочее пространство ADBridge для рекламодателей и владельцев площадок."><form className="auth-form" onSubmit={onSubmit}><h2>Вход</h2><label>Email<input name="email" type="email" autoComplete="email" required placeholder="you@example.com"/></label><label>Пароль<input name="password" type="password" autoComplete="current-password" required placeholder="Ваш пароль"/></label>{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-red form-submit" disabled={busy}>{busy ? 'Входим…' : 'Войти'} <ArrowRight size={16}/></button><p className="form-foot">Нет аккаунта? <Link to="/register">Зарегистрироваться</Link></p></form></AuthLayout>
+  return <AuthLayout eyebrow="С ВОЗВРАЩЕНИЕМ" title="Войти в аккаунт." text="Рабочее пространство ADBridge для рекламодателей и владельцев площадок."><form className="auth-form" onSubmit={onSubmit}><h2>Вход</h2>
+    <button type="button" className="work-text-link" onClick={() => { setByPhone(value => !value); setError('') }}>
+      {byPhone ? 'Войти по email' : 'Войти по телефону'}
+    </button>
+    <label key={String(byPhone)}>{byPhone ? 'Телефон' : 'Email'}
+      <input name="identifier" type={byPhone ? 'tel' : 'email'} autoComplete={byPhone ? 'tel' : 'email'}
+        maxLength={byPhone ? 40 : 254} required placeholder={byPhone ? '+7 700 000 00 00' : 'you@example.com'} />
+    </label><label>Пароль<input name="password" type="password" autoComplete="current-password" required placeholder="Ваш пароль"/></label>{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-red form-submit" disabled={busy}>{busy ? 'Входим…' : 'Войти'} <ArrowRight size={16}/></button><p className="form-foot">Нет аккаунта? <Link to="/register">Зарегистрироваться</Link></p></form></AuthLayout>
 }
 function RegisterPage() {
-  const { register } = useAuth()
+  const { register, refreshUser } = useAuth()
+  const [byPhone, setByPhone] = useState(false)
   const navigate = useNavigate()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -237,7 +260,11 @@ function RegisterPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Не удалось создать аккаунт.') }
     finally { setBusy(false) }
   }
-  return <AuthLayout eyebrow="ОДИН АККАУНТ ДЛЯ ВСЕХ" title="Создайте аккаунт." text="Для компаний, частных лиц и подрядчиков. Зарегистрируйтесь, чтобы открыть рабочее пространство."><form className="auth-form" onSubmit={onSubmit}><h2>Регистрация</h2><label>Имя<input name="name" type="text" autoComplete="name" minLength={2} maxLength={80} required placeholder="Как к вам обращаться"/></label><label>Email<input name="email" type="email" autoComplete="email" required placeholder="you@example.com"/></label><label>Пароль<input name="password" type="password" autoComplete="new-password" minLength={8} required placeholder="Не менее 8 символов, с цифрой"/></label>{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-red form-submit" disabled={busy}>{busy ? 'Создаём аккаунт…' : 'Зарегистрироваться'} <ArrowRight size={16}/></button><p className="form-foot">Уже есть аккаунт? <Link to="/login">Войти</Link></p></form></AuthLayout>
+  return <AuthLayout eyebrow="ОДИН АККАУНТ ДЛЯ ВСЕХ" title="Создайте аккаунт." text="Для компаний, частных лиц и подрядчиков. Зарегистрируйтесь, чтобы открыть рабочее пространство."><button type="button" className="work-text-link auth-method" onClick={() => { setByPhone(value => !value); setError('') }}>
+    {byPhone ? 'Регистрация по email' : 'Регистрация по телефону'}
+  </button>
+  {byPhone ? <PhoneCodeForm registration onVerified={async () => { await refreshUser(); navigate('/app', { replace: true }) }} />
+  : <form className="auth-form" onSubmit={onSubmit}><h2>Регистрация</h2><label>Имя<input name="name" type="text" autoComplete="name" minLength={2} maxLength={80} required placeholder="Как к вам обращаться"/></label><label>Email<input name="email" type="email" autoComplete="email" required placeholder="you@example.com"/></label><label>Пароль<input name="password" type="password" autoComplete="new-password" minLength={8} required placeholder="Не менее 8 символов, с цифрой"/></label>{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-red form-submit" disabled={busy}>{busy ? 'Создаём аккаунт…' : 'Зарегистрироваться'} <ArrowRight size={16}/></button><p className="form-foot">Уже есть аккаунт? <Link to="/login">Войти</Link></p></form>}</AuthLayout>
 }
 
 function WorkspacePage() {
@@ -246,14 +273,18 @@ function WorkspacePage() {
 }
 
 function AccountPage() {
+  const { user, updateName } = useAuth()
+  return user && <ProfilePage user={user} onNameChange={updateName} />
+}
+
+function AccountSettings() {
   const { user } = useAuth()
-  if (!user) return null
-  return <main className="work-page">
-    <div className="work-page-heading"><div><h1>Личный кабинет</h1><p>Данные вашего аккаунта в ADBridge.</p></div></div>
-    <section className="work-panel work-profile" aria-labelledby="profile-heading">
-      <div className="work-profile-heading"><WorkspaceAvatar name={user.name} /><h2 id="profile-heading">{user.name}</h2></div>
-      <dl><div><dt>Имя</dt><dd>{user.name}</dd></div><div><dt>Email</dt><dd>{user.email}</dd></div>
+  return user && <main className="work-page">
+    <div className="work-page-heading"><h1>Настройки аккаунта</h1></div>
+    <section className="work-panel deal-panel"><h2>Личные данные</h2>
+      <dl className="record-values"><div><dt>Email</dt><dd>{user.email || 'Не указан'}</dd></div>
         <div><dt>Роль</dt><dd>{user.isAdmin ? 'Администратор' : 'Пользователь'}</dd></div></dl>
+      <LinkedPhone />
     </section>
   </main>
 }
@@ -286,6 +317,13 @@ export default function App() {
     <Route element={<ProtectedRoute />}>
       <Route path="/app" element={<WorkspacePage />} />
       <Route path="/account" element={<AccountPage />} />
+      <Route path="/account/settings" element={<AccountSettings />} />
+      <Route path="/open-requests" element={<OpenRequestsPage />} />
+      <Route path="/open-requests/:id" element={<OpenRequestPage />} />
+      <Route path="/subscriptions" element={<SubscriptionsPage />} />
+      <Route path="/notifications" element={<NotificationsPage />} />
+      <Route path="/chats" element={<ChatsPage />} />
+      <Route path="/chats/:id" element={<ChatsPage />} />
       <Route path="/catalog" element={<CatalogPage />} />
       <Route path="/catalog/new" element={<RecordEditor kind="placement" />} />
       <Route path="/catalog/:id" element={<RecordDetail kind="placement" key="placement" />} />
@@ -297,6 +335,8 @@ export default function App() {
       <Route path="/offers" element={<OffersPage />} />
       <Route path="/offers/new" element={<OfferEditor />} />
       <Route path="/deals" element={<DealsPage />} />
+      <Route path="/deals/:id" element={<DealPage />} />
+      <Route path="/profiles/:id" element={<ProfilePage />} />
       <Route path="/trash" element={<TrashPage />} />
       <Route path="/requests/:id/edit" element={<RecordEditor kind="request" editing />} />
       <Route path="/admin" element={<AdminRoute />} />

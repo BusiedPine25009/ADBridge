@@ -12,9 +12,36 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<PlacementOffer> PlacementOffers => Set<PlacementOffer>();
     public DbSet<PlacementDeal> PlacementDeals => Set<PlacementDeal>();
 
+    public DbSet<DealMessage> DealMessages => Set<DealMessage>();
+    public DbSet<DealSubmission> DealSubmissions => Set<DealSubmission>();
+    public DbSet<DealReview> DealReviews => Set<DealReview>();
+    public DbSet<PortfolioEntry> PortfolioEntries => Set<PortfolioEntry>();
+    public DbSet<SharedPhoto> SharedPhotos => Set<SharedPhoto>();
+
+    public DbSet<UserFollow> Follows => Set<UserFollow>();
+    public DbSet<WorkspaceNotification> Notifications => Set<WorkspaceNotification>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<PhoneChallenge>().HasKey(item => item.Number);
+        builder.Entity<AppUser>().HasIndex(item => item.PhoneNumber).IsUnique()
+            .HasFilter("PhoneNumberConfirmed = 1 AND PhoneNumber IS NOT NULL");
+
+        builder.Entity<UserFollow>(entity =>
+        {
+            entity.HasKey(item => new { item.FollowerId, item.AuthorId });
+            entity.HasOne(item => item.Author).WithMany().HasForeignKey(item => item.AuthorId);
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(item => item.FollowerId);
+        });
+        builder.Entity<WorkspaceNotification>(entity =>
+        {
+            entity.HasIndex(item => new { item.RecipientId, item.EventKey }).IsUnique();
+            entity.HasIndex(item => new { item.RecipientId, item.IsRead });
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(item => item.RecipientId);
+        });
+        builder.Entity<PlacementAnnouncement>()
+            .HasOne<Placement>().WithMany().HasForeignKey(item => item.PlacementId);
 
         builder.Entity<Placement>(entity =>
         {
@@ -46,5 +73,35 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         builder.Entity<PlacementDeal>()
             .HasOne(item => item.Offer).WithOne().HasForeignKey<PlacementDeal>(item => item.Id)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<DealMessage>(entity =>
+        {
+            entity.HasIndex(item => new { item.DealId, item.Id });
+            entity.HasIndex(item => new { item.DealId, item.SenderId, item.ClientId }).IsUnique();
+            entity.HasOne<PlacementDeal>().WithMany().HasForeignKey(item => item.DealId);
+            entity.HasOne(item => item.Sender).WithMany().HasForeignKey(item => item.SenderId);
+        });
+        builder.Entity<DealSubmission>(entity =>
+        {
+            entity.HasOne(item => item.Deal).WithMany().HasForeignKey(item => item.DealId);
+            entity.HasOne(item => item.Photo).WithOne().HasForeignKey<DealSubmission>(item => item.PhotoId);
+            entity.HasIndex(item => item.DealId).IsUnique().HasFilter("Decision IS NULL");
+        });
+        builder.Entity<DealReview>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint("CK_DealReview_Rating", "Rating BETWEEN 1 AND 5"));
+            entity.HasKey(item => new { item.DealId, item.AuthorId });
+            entity.HasIndex(item => item.RecipientId);
+            entity.HasOne<PlacementDeal>().WithMany().HasForeignKey(item => item.DealId);
+            entity.HasOne(item => item.Author).WithMany().HasForeignKey(item => item.AuthorId);
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(item => item.RecipientId);
+        });
+        builder.Entity<PortfolioEntry>(entity =>
+        {
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(item => item.OwnerId);
+            entity.HasOne(item => item.Photo).WithOne().HasForeignKey<PortfolioEntry>(item => item.PhotoId);
+            entity.HasOne(item => item.Placement).WithMany().HasForeignKey(item => item.PlacementId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
     }
 }

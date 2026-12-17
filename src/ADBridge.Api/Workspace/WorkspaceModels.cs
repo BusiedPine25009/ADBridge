@@ -36,6 +36,8 @@ public sealed class AdRequest
     public DateTime? DeletedAtUtc { get; set; }
     public List<RecordPhoto> Photos { get; } = [];
     public DateTime? CreatedAtUtc { get; set; }
+    public string? Audience { get; set; }
+    public DateTime? PublishedAtUtc { get; set; }
 }
 
 public sealed class RecordPhoto

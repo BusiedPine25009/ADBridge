@@ -7,6 +7,11 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: Data Source=/data/adbridge.db
+      Phone__Local: ${ADBRIDGE_PHONE_LOCAL:-false}
+      Phone__Outbox: /data/phone-outbox
+      Phone__Webhook: ${ADBRIDGE_SMS_WEBHOOK:-}
+      Phone__Token: ${ADBRIDGE_SMS_TOKEN:-}
+      Phone__CodeSecret: ${ADBRIDGE_PHONE_CODE_SECRET:-}
       Admin__Email: ${ADBRIDGE_ADMIN_EMAIL:-}
       Admin__Password: ${ADBRIDGE_ADMIN_PASSWORD:-}
       Admin__Name: ${ADBRIDGE_ADMIN_NAME:-Администратор}

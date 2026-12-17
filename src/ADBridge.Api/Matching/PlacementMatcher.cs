@@ -110,7 +110,7 @@ public sealed class PlacementMatcher(IConfiguration configuration)
 public sealed record MatcherInput(MatcherRequest Request, MatcherPlacement[] Placements, int Limit);
 public sealed record MatcherRequest(string? CityKey, string? CountryKey, string? Format, long? BudgetKzt, int? Days);
 public sealed record MatcherPlacement(Guid Id, string? CityKey, string Format, long? PriceKzt, string PriceUnit, string? CountryKey, string? AudienceCountryKey);
-public sealed record MatcherItem(Guid Id, string[]? Reasons);
+public sealed record MatcherItem(Guid Id, string[]? Reasons, string[]? Clarify);
 
 public sealed class MatcherException(string message, bool timedOut = false) : Exception(message)
 {

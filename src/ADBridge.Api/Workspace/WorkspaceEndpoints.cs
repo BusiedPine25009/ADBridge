@@ -21,7 +21,12 @@ public static class WorkspaceEndpoints
     public static void MapWorkspaceReads(this RouteGroupBuilder group)
     {
         group.MapTradingReads();
+        group.MapOpenRequestReads();
+        group.MapSocialReads();
+        group.MapDealReads();
+        group.MapProfileReads();
         group.MapGet("/trash", RecordRemoval.List);
+        group.MapGet("/trash/impact/{kind}/{id:guid}", RecordRemoval.Impact);
         group.MapGet("/photos/{id:guid}", PhotoEndpoints.Get);
         group.MapGet("/placement-formats", () => Formats);
         group.MapGet("/request-geography", () => new { country = RequestGeography.Kazakhstan, cities = RequestGeography.Cities });
@@ -30,13 +35,20 @@ public static class WorkspaceEndpoints
         group.MapGet("/ad-requests", ListRequests);
         group.MapGet("/ad-requests/{id:guid}", GetRequest);
         group.MapGet("/ad-requests/{id:guid}/matches", MatchPlacements);
+        group.MapGet("/subscriptions/placements/{id:guid}/recommendations", RecommendPlacements);
     }
 
     public static void MapWorkspaceWrites(this RouteGroupBuilder group)
     {
         group.MapTradingWrites();
+        group.MapOpenRequestWrites();
+        group.MapSocialWrites();
+        group.MapDealWrites();
+        group.MapProfileWrites();
         group.MapPut("/placements/{id:guid}/photos", PhotoEndpoints.SavePlacement).WithMetadata(PhotoEndpoints.RequestLimit);
         group.MapPut("/ad-requests/{id:guid}/photos", PhotoEndpoints.SaveRequest).WithMetadata(PhotoEndpoints.RequestLimit);
+        group.MapDelete("/trash/{kind}/{id:guid}", RecordRemoval.PurgeOne);
+        group.MapPost("/trash/empty", RecordRemoval.Empty);
         group.MapDelete("/placements/{id:guid}", RecordRemoval.DeletePlacement);
         group.MapDelete("/ad-requests/{id:guid}", RecordRemoval.DeleteRequest);
         group.MapPost("/trash/placement/{id:guid}/restore", RecordRemoval.RestorePlacement);
@@ -83,7 +95,7 @@ public static class WorkspaceEndpoints
         var items = await visible.OrderBy(item => item.TitleKey).ThenBy(item => item.Id)
             .Select(item => new PlacementResponse(
                 item.Id, item.Title, item.Description, item.City, item.Format, item.PriceKzt,
-                item.IsPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address,
+                item.IsPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId,
                 item.Photos.OrderBy(photo => photo.Position).ThenBy(photo => photo.Id).Select(photo => photo.Id).Take(1).ToArray()))
             .ToListAsync(ct);
         return Results.Ok(new { items, cities });
@@ -182,15 +194,27 @@ public static class WorkspaceEndpoints
         return item is null ? Missing() : Results.Ok(RequestView(item));
     }
 
-    private static async Task<IResult> MatchPlacements(
-        Guid id, AppDbContext db, ClaimsPrincipal user, PlacementMatcher matcher, CancellationToken ct)
+    private static Task<IResult> MatchPlacements(Guid id, AppDbContext db, ClaimsPrincipal user,
+        PlacementMatcher matcher, CancellationToken ct) => Match(id, db, user, matcher, false, ct);
+
+    private static Task<IResult> RecommendPlacements(Guid id, AppDbContext db, ClaimsPrincipal user,
+        PlacementMatcher matcher, CancellationToken ct) => Match(id, db, user, matcher, true, ct);
+
+    private static async Task<IResult> Match(Guid id, AppDbContext db, ClaimsPrincipal user,
+        PlacementMatcher matcher, bool subscriptionsOnly, CancellationToken ct)
     {
         var owner = Owner(user);
         var request = await db.AdRequests.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && item.DeletedAtUtc == null && !item.IsArchived, ct);
-        if (request is null) return Missing();
+        if (request is null || (subscriptionsOnly && request.IsCancelled)) return Missing();
 
         const int limit = 30;
-        var candidates = await db.Placements.AsNoTracking().Where(item => item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null).ToListAsync(ct);
+        var published = db.Placements.AsNoTracking().Where(item => item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null);
+        if (subscriptionsOnly)
+        {
+            var announcements = SocialEndpoints.FollowedAnnouncements(db, owner);
+            published = published.Where(site => announcements.Any(item => item.PlacementId == site.Id));
+        }
+        var candidates = await published.ToListAsync(ct);
         var byId = candidates.ToDictionary(item => item.Id);
         var cityKey = RequestGeography.CityName(request.City)?.ToUpperInvariant();
         var countryKey = RequestGeography.CountryName(request.Country)?.ToUpperInvariant();
@@ -216,6 +240,7 @@ public static class WorkspaceEndpoints
 
                 var reasons = new List<string>();
                 var messages = new List<string>();
+                var clarify = new List<string> { "availability" };
                 if (cityKey is not null)
                 {
                     reasons.Add("same_city");
@@ -232,16 +257,17 @@ public static class WorkspaceEndpoints
                     var known = !blogger && RequestGeography.CountryName(item.Country) is not null;
                     if (known && RequestGeography.CountryName(item.Country)?.ToUpperInvariant() != countryKey) throw InvalidMatch();
                     reasons.Add(blogger ? "audience_country_unknown" : known ? "country_match" : "country_unknown");
-                    messages.Add(blogger ? "Страну аудитории нужно уточнить." : known ? "Совпадает страна." : "Страну размещения нужно уточнить.");
+                    if (known) messages.Add("Совпадает страна.");
+                    else clarify.Add(blogger ? "audienceCountry" : "country");
                 }
                 reasons.Add(item.PriceKzt is null ? "price_unknown" : "price_estimate");
-                if (match.Reasons is null || !match.Reasons.SequenceEqual(reasons)) throw InvalidMatch();
-                messages.Add(item.PriceKzt is null ? "Цена по договорённости." : request.BudgetKzt is null
-                    ? "Итоговую стоимость нужно уточнить." : "Цена ориентировочная. Соответствие бюджету нужно уточнить.");
+                clarify.Add("price");
+                if (match.Reasons is null || !match.Reasons.SequenceEqual(reasons)
+                    || match.Clarify is null || !match.Clarify.SequenceEqual(clarify)) throw InvalidMatch();
 
                 items.Add(new PlacementMatch(item.Id, item.Title, item.City,
                     Formats.GetValueOrDefault(item.Format!, item.Format!), item.PriceKzt,
-                    item.PriceKzt is null ? "Цена" : "Ориентировочная цена", string.Join(' ', messages), item.OwnerId != owner && !request.IsCancelled));
+                    item.PriceKzt is null ? "Цена" : "Ориентировочная цена", string.Join(' ', messages), clarify, item.OwnerId != owner && !request.IsCancelled));
             }
 
             return Results.Ok(new
@@ -317,7 +343,8 @@ public static class WorkspaceEndpoints
     {
         var owner = Owner(user);
         var count = await db.AdRequests.Where(item => item.Id == id && item.OwnerId == owner && item.DeletedAtUtc == null && !item.IsArchived)
-            .ExecuteUpdateAsync(update => update.SetProperty(item => item.IsCancelled, true), ct);
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.IsCancelled, true)
+                .SetProperty(item => item.Audience, (string?)null).SetProperty(item => item.PublishedAtUtc, (DateTime?)null), ct);
         return count == 0 ? Missing() : Results.NoContent();
     }
 
@@ -373,20 +400,20 @@ public static class WorkspaceEndpoints
     private static IResult Missing() => Results.NotFound(new { message = "Запись не найдена или недоступна." });
 
     private static PlacementResponse PlacementView(Placement item, string owner) =>
-        new(item.Id, item.Title, item.Description, item.City, item.Format, item.PriceKzt, item.IsPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, PhotoIds(item.Photos));
+        new(item.Id, item.Title, item.Description, item.City, item.Format, item.PriceKzt, item.IsPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId, PhotoIds(item.Photos));
 
     private static RequestResponse RequestView(AdRequest item) =>
-        new(item.Id, item.Title, item.Description, item.City, item.Country, item.Format, item.BudgetKzt, item.StartDate, item.EndDate, item.IsCancelled, item.IsArchived, PhotoIds(item.Photos));
+        new(item.Id, item.Title, item.Description, item.City, item.Country, item.Format, item.BudgetKzt, item.StartDate, item.EndDate, item.IsCancelled, item.IsArchived, item.Audience, PhotoIds(item.Photos));
 
     private static Guid[] PhotoIds(IEnumerable<RecordPhoto> photos) =>
         photos.OrderBy(item => item.Position).ThenBy(item => item.Id).Select(item => item.Id).ToArray();
 
-    private sealed record PlacementMatch(Guid Id, string Title, string? City, string Format, long? PriceKzt, string PriceLabel, string Explanation, bool CanOffer);
+    private sealed record PlacementMatch(Guid Id, string Title, string? City, string Format, long? PriceKzt, string PriceLabel, string Explanation, IReadOnlyList<string> Clarify, bool CanOffer);
     private sealed record PlacementValues(string Title, string? Description, string? City, string? Country, string? Address, string? Format, Dictionary<string, string[]> Errors);
     private sealed record PlacementInput(string? Title, string? Description, string? City, string? Format, long? PriceKzt, string? Country, string? Address, bool Publish = false);
     private sealed record PublicationInput(bool? IsPublished);
     private sealed record RequestValues(string Title, string? Description, string? City, string? Country, string? Format, Dictionary<string, string[]> Errors);
     private sealed record RequestInput(string? Title, string? Description, string? City, string? Country, string? Format, long? BudgetKzt, DateOnly? StartDate, DateOnly? EndDate);
-    private sealed record PlacementResponse(Guid Id, string Title, string? Description, string? City, string? Format, long? PriceKzt, bool IsPublished, bool IsMine, bool IsArchived, string? Country, string? Address, Guid[] PhotoIds);
-    private sealed record RequestResponse(Guid Id, string Title, string? Description, string? City, string? Country, string? Format, long? BudgetKzt, DateOnly? StartDate, DateOnly? EndDate, bool IsCancelled, bool IsArchived, Guid[] PhotoIds);
+    private sealed record PlacementResponse(Guid Id, string Title, string? Description, string? City, string? Format, long? PriceKzt, bool IsPublished, bool IsMine, bool IsArchived, string? Country, string? Address, string OwnerId, Guid[] PhotoIds);
+    private sealed record RequestResponse(Guid Id, string Title, string? Description, string? City, string? Country, string? Format, long? BudgetKzt, DateOnly? StartDate, DateOnly? EndDate, bool IsCancelled, bool IsArchived, string? Audience, Guid[] PhotoIds);
 }

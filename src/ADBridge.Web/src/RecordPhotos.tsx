@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { ImageIcon, X } from 'lucide-react'
 import { photoUrl } from './api'
 
@@ -8,16 +8,21 @@ const mimeTypes = ['image/jpeg', 'image/png', 'image/webp']
 
 export type EditablePhoto = { id: string; file?: File }
 
-export function PhotoEditor({ photos, onChange, disabled, error, onError }: {
+export function PhotoEditor({ photos, onChange, disabled, error, onError, limit = photoLimit, title = "Фотографии", urlFor = photoUrl }: {
   photos: EditablePhoto[]
   onChange: (photos: EditablePhoto[]) => void
   disabled: boolean
   error: string
   onError: (message: string) => void
+  limit?: number
+  title?: string
+  urlFor?: (id: string) => string
 }) {
+  const labelId = useId()
+  const helpId = useId()
   function add(files: File[]) {
-    if (photos.length + files.length > photoLimit) {
-      onError('Можно прикрепить до 5 фотографий.')
+    if (photos.length + files.length > limit) {
+      onError(limit === 1 ? 'Можно прикрепить одно фото.' : 'Можно прикрепить до 5 фотографий.')
       return
     }
     if (files.some(file => file.size < 1 || file.size > fileLimit || (file.type && !mimeTypes.includes(file.type)))) {
@@ -27,20 +32,20 @@ export function PhotoEditor({ photos, onChange, disabled, error, onError }: {
     onChange([...photos, ...files.map(file => ({ id: crypto.randomUUID(), file }))])
   }
 
-  return <section className="photo-editor" aria-labelledby="photo-editor-heading">
-    <h2 id="photo-editor-heading">Фотографии <span className="optional-label">необязательно</span></h2>
-    <p id="photo-help">До {photoLimit} фото JPG, PNG или WebP, до 5 МБ каждое.</p>
+  return <section className="photo-editor" aria-labelledby={labelId}>
+    <h2 id={labelId}>{title} <span className="optional-label">необязательно</span></h2>
+    <p id={helpId}>{limit === 1 ? "Одно фото" : "До " + limit + " фото"} JPG, PNG или WebP, до 5 МБ.</p>
     {photos.length > 0 && <ul className="photo-editor-grid">
       {photos.map((photo, index) => <li key={photo.id}>
-        <PhotoPreview photo={photo} label={'Фото ' + (index + 1)} />
+        <PhotoPreview urlFor={urlFor} photo={photo} label={'Фото ' + (index + 1)} />
         <button type="button" className="photo-remove" disabled={disabled} aria-label={'Убрать фото ' + (index + 1)}
           onClick={() => onChange(photos.filter(item => item.id !== photo.id))}><X size={17} aria-hidden="true" /></button>
       </li>)}
     </ul>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    {photos.length < photoLimit && <label className="photo-select">Добавить фотографии
-      <input type="file" multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={disabled}
-        aria-describedby="photo-help" onChange={event => {
+    {photos.length < limit && <label className="photo-select">{limit === 1 ? "Добавить фото" : "Добавить фотографии"}
+      <input type="file" multiple={limit > 1} accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={disabled}
+        aria-describedby={helpId} onChange={event => {
           add(Array.from(event.target.files ?? []))
           event.target.value = ''
         }} />
@@ -48,7 +53,7 @@ export function PhotoEditor({ photos, onChange, disabled, error, onError }: {
   </section>
 }
 
-function PhotoPreview({ photo, label }: { photo: EditablePhoto; label: string }) {
+function PhotoPreview({ photo, label, urlFor }: { photo: EditablePhoto; label: string; urlFor: (id: string) => string }) {
   const preview = useRef<HTMLImageElement>(null)
   useEffect(() => {
     const image = preview.current
@@ -58,7 +63,7 @@ function PhotoPreview({ photo, label }: { photo: EditablePhoto; label: string })
     return () => URL.revokeObjectURL(url)
   }, [photo.file, photo.id])
 
-  return <img ref={preview} src={photo.file ? undefined : photoUrl(photo.id)} alt={label} />
+  return <img ref={preview} src={photo.file ? undefined : urlFor(photo.id)} alt={label} />
 }
 
 export function PlacementCover({ id }: { id?: string }) {

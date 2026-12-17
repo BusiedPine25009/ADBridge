@@ -14,8 +14,10 @@ using Json = nlohmann::json;
 struct Match {
     std::string id;
     std::optional<std::int64_t> totalCost;
-    bool knownCountry;
+    int confirmedMatches = 0;
+    bool clearPrice = false;
     std::vector<std::string> reasons;
+    std::vector<std::string> clarify{"availability"};
 };
 
 static std::int64_t positiveInteger(const Json& object, const char* field) {
@@ -40,78 +42,97 @@ static std::optional<std::int64_t> optionalNumber(const Json& object, const char
     return object.at(field).is_null() ? std::nullopt : std::optional{positiveInteger(object, field)};
 }
 
-static Json findMatches(const Json& input) {
-    const auto& request = input.at("request");
-    const auto city = optionalString(request, "cityKey");
-    const auto country = optionalString(request, "countryKey");
-    const auto format = optionalString(request, "format");
-    const auto budget = optionalNumber(request, "budgetKzt");
-    const auto days = optionalNumber(request, "days");
-    const auto limit = positiveInteger(input, "limit");
-    const auto& placements = input.at("placements");
-    if (!placements.is_array()) {
-        throw std::invalid_argument("expected placements array");
+struct Criteria {
+    std::optional<std::string> city;
+    std::optional<std::string> country;
+    std::optional<std::string> format;
+    std::optional<std::int64_t> budget;
+    std::optional<std::int64_t> days;
+};
+
+static std::optional<Match> evaluatePlacement(const Json& placement, const Criteria& criteria) {
+    const auto format = placement.at("format").get<std::string>();
+    if ((criteria.city && placement.at("cityKey") != *criteria.city) ||
+        (criteria.format && format != *criteria.format)) return std::nullopt;
+
+    const bool blogger = format == "blogger";
+    const auto country = criteria.country
+        ? optionalString(placement, blogger ? "audienceCountryKey" : "countryKey") : std::nullopt;
+    if (country && country != criteria.country) return std::nullopt;
+
+    Match match;
+    match.id = placement.at("id").get<std::string>();
+    if (criteria.city) {
+        match.reasons.emplace_back("same_city");
+        ++match.confirmedMatches;
+    }
+    if (criteria.format) {
+        match.reasons.emplace_back("same_format");
+        ++match.confirmedMatches;
+    }
+    if (criteria.country) {
+        match.reasons.emplace_back(blogger
+            ? (country ? "audience_country_match" : "audience_country_unknown")
+            : (country ? "country_match" : "country_unknown"));
+        if (country) ++match.confirmedMatches;
+        else match.clarify.emplace_back(blogger ? "audienceCountry" : "country");
     }
 
-    std::vector<Match> matches;
-    for (const auto& placement : placements) {
-        const auto placementFormat = placement.at("format").get<std::string>();
-        if ((city && placement.at("cityKey") != *city) || (format && placementFormat != *format)) {
-            continue;
+    const auto price = optionalNumber(placement, "priceKzt");
+    const auto unit = placement.at("priceUnit").get<std::string>();
+    if (unit != "estimate" && unit != "perDay" && unit != "total")
+        throw std::invalid_argument("unknown price unit");
+    if (!price || unit == "estimate") {
+        match.reasons.emplace_back(price ? "price_estimate" : "price_unknown");
+        match.clarify.emplace_back("price");
+    } else if (unit == "perDay" && !criteria.days) {
+        match.reasons.emplace_back("period_required");
+        match.clarify.emplace_back("period");
+    } else {
+        match.clearPrice = true;
+        if (criteria.budget) {
+            const auto multiplier = unit == "perDay" ? *criteria.days : 1;
+            // Compare before multiplying so values that exceed the budget cannot overflow.
+            if (*price > *criteria.budget / multiplier) return std::nullopt;
+            match.totalCost = *price * multiplier;
+            match.reasons.emplace_back("within_budget");
+            ++match.confirmedMatches;
         }
-        const bool blogger = placementFormat == "blogger";
-        const auto knownCountry = country
-            ? optionalString(placement, blogger ? "audienceCountryKey" : "countryKey") : std::nullopt;
-        if (knownCountry && knownCountry != country) {
-            continue;
-        }
-
-        Match match{placement.at("id").get<std::string>(), std::nullopt, knownCountry.has_value(), {}};
-        if (city) match.reasons.emplace_back("same_city");
-        if (format) match.reasons.emplace_back("same_format");
-        if (country) {
-            if (blogger) {
-                match.reasons.emplace_back(knownCountry ? "audience_country_match" : "audience_country_unknown");
-            } else {
-                match.reasons.emplace_back(knownCountry ? "country_match" : "country_unknown");
-            }
-        }
-
-        const auto price = optionalNumber(placement, "priceKzt");
-        const auto unit = placement.at("priceUnit").get<std::string>();
-        if (!price) {
-            match.reasons.emplace_back("price_unknown");
-        } else if (unit == "estimate") {
-            match.reasons.emplace_back("price_estimate");
-        } else if (unit == "perDay" && !days) {
-            match.reasons.emplace_back("period_required");
-        } else if (unit == "perDay" || unit == "total") {
-            if (budget) {
-                const auto multiplier = unit == "perDay" ? *days : 1;
-                // Compare before multiplying so values that exceed the budget cannot overflow.
-                if (*price > *budget / multiplier) continue;
-                match.totalCost = *price * multiplier;
-                match.reasons.emplace_back("within_budget");
-            }
-        } else {
-            throw std::invalid_argument("unknown price unit");
-        }
-        matches.push_back(std::move(match));
     }
+    return match;
+}
 
+// The same ordering can rank another set of evaluated placements without database access.
+static void rankMatches(std::vector<Match>& matches) {
     std::sort(matches.begin(), matches.end(), [](const Match& left, const Match& right) {
-        if (left.knownCountry != right.knownCountry) return left.knownCountry;
-        if (left.totalCost.has_value() != right.totalCost.has_value()) {
-            return left.totalCost.has_value();
-        }
+        if (left.confirmedMatches != right.confirmedMatches) return left.confirmedMatches > right.confirmedMatches;
+        if (left.clearPrice != right.clearPrice) return left.clearPrice;
+        if (left.totalCost.has_value() != right.totalCost.has_value()) return left.totalCost.has_value();
         if (left.totalCost != right.totalCost) return left.totalCost < right.totalCost;
         return left.id < right.id;
     });
+}
+
+static Json findMatches(const Json& input) {
+    const auto& request = input.at("request");
+    const Criteria criteria {
+        optionalString(request, "cityKey"), optionalString(request, "countryKey"),
+        optionalString(request, "format"), optionalNumber(request, "budgetKzt"), optionalNumber(request, "days")
+    };
+    const auto limit = positiveInteger(input, "limit");
+    const auto& placements = input.at("placements");
+    if (!placements.is_array()) throw std::invalid_argument("expected placements array");
+
+    std::vector<Match> matches;
+    for (const auto& placement : placements) {
+        if (auto match = evaluatePlacement(placement, criteria)) matches.push_back(std::move(*match));
+    }
+    rankMatches(matches);
 
     auto output = Json::array();
     for (const auto& match : matches) {
         if (output.size() >= static_cast<std::uint64_t>(limit)) break;
-        output.push_back({{"id", match.id}, {"reasons", match.reasons}});
+        output.push_back({{"id", match.id}, {"reasons", match.reasons}, {"clarify", match.clarify}});
     }
     return {{"matches", output}};
 }

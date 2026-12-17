@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ArrowLeft, ArrowUpRight, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
@@ -7,15 +7,16 @@ import { PhotoEditor, PhotoGallery, PlacementCover } from './RecordPhotos'
 import type { EditablePhoto } from './RecordPhotos'
 import RequestCityFields from './RequestCityFields'
 import type { Geography } from './RequestCityFields'
+import { AnnouncePlacement, PublishRequest } from './Marketplace'
 import RecordConfirmDialog from './RecordConfirmDialog'
 import type { OutletTrashContext } from './trash'
 import './workspace-records.css'
 
 type BaseRecord = { id: string; title: string; photoIds: string[]; isArchived: boolean }
-export type Placement = BaseRecord & { description: string | null; city: string | null; country: string | null; address: string | null; format: string | null; priceKzt: number | null; isPublished: boolean; isMine: boolean }
+export type Placement = BaseRecord & { description: string | null; city: string | null; country: string | null; address: string | null; format: string | null; priceKzt: number | null; isPublished: boolean; isMine: boolean; ownerId: string }
 export type AdRequest = BaseRecord & {
   description: string | null; city: string | null; country: string | null; format: string | null
-  budgetKzt: number | null; startDate: string | null; endDate: string | null; isCancelled: boolean
+  budgetKzt: number | null; startDate: string | null; endDate: string | null; isCancelled: boolean; audience: string | null
 }
 type RecordKind = 'placement' | 'request'
 type Formats = Record<string, string>
@@ -40,20 +41,35 @@ export const formatMoney = (amount: number | null) => amount === null ? 'По д
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Не удалось выполнить запрос.'
 
-export function useApiData<T>(path: string | null) {
+export function useApiData<T>(path: string | null, refreshMs = 0) {
   const [version, setVersion] = useState(0)
   const [result, setResult] = useState<{ path: string; version: number; state: LoadState<T> }>()
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
-    void apiRequest<T>(path, { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setResult({ path, version, state: { status: 'ready', data } })
-    }).catch(error => {
-      if (!controller.signal.aborted) setResult({ path, version, state: { status: 'error', message: errorText(error) } })
-    })
-    return () => controller.abort()
-  }, [path, version])
-  const state: LoadState<T> = result && result.path === path && result.version === version
+    async function refresh() {
+      if (!path) return
+      try {
+        const data = await apiRequest<T>(path, { signal: controller.signal })
+        if (!controller.signal.aborted) setResult({ path, version, state: { status: 'ready', data } })
+      } catch (error) {
+        if (!controller.signal.aborted) setResult(previous => previous?.path === path &&
+          previous.version === version && previous.state.status === 'ready' ? previous
+          : { path, version, state: { status: 'error', message: errorText(error) } })
+      }
+    }
+    let timer: number | undefined
+    async function update() {
+      await refresh()
+      if (refreshMs && !controller.signal.aborted) timer = window.setTimeout(() => {
+        if (document.hidden) timer = window.setTimeout(update, refreshMs)
+        else void update()
+      }, refreshMs)
+    }
+    void update()
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [path, version, refreshMs])
+  const state: LoadState<T> = result && result.path === path && (result.version === version || (refreshMs > 0 && result.state.status === 'ready'))
     ? result.state : { status: 'loading' }
   return { state, reload: () => setVersion(current => current + 1) }
 }
@@ -78,7 +94,7 @@ function BackLink({ to, children }: { to: string; children: ReactNode }) {
 }
 
 function PlacementCard({ item, formats }: { item: Placement; formats: Formats }) {
-  return <article className="record-card">
+  return <article className="record-card work-interactive-card">
     <PlacementCover id={item.photoIds[0]} />
     <p className="record-meta">{item.city ?? item.country ?? 'География не указана'} · {item.format ? formats[item.format] ?? item.format : 'Формат не указан'}</p>
     <h2><Link to={'/catalog/' + item.id}>{item.title}<ArrowUpRight size={17} aria-hidden="true" /></Link></h2>
@@ -201,6 +217,79 @@ export function RequestsPage() {
   </main>
 }
 
+function PlacementOfferAction({ placementId }: { placementId: string }) {
+  const [motion, setMotion] = useState<boolean>()
+  return <div className="record-actions">
+    <button type="button" className="button button-red" aria-haspopup="dialog" onClick={event => {
+      event.currentTarget.focus()
+      setMotion(event.detail > 0)
+    }}>Предложить размещение</button>
+    {motion !== undefined && <PlacementOfferDialog placementId={placementId} motion={motion}
+      onDismiss={() => setMotion(undefined)} />}
+  </div>
+}
+
+function PlacementOfferDialog({ placementId, motion, onDismiss }: {
+  placementId: string
+  motion: boolean
+  onDismiss: () => void
+}) {
+  const query = useApiData<AdRequest[]>('/api/ad-requests')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const titleId = useId()
+  const navigate = useNavigate()
+
+  useLayoutEffect(() => {
+    const element = dialog.current
+    const opener = document.activeElement
+    element?.showModal()
+    heading.current?.focus()
+    return () => {
+      element?.close()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
+  }, [])
+
+  return <dialog ref={dialog} className="record-confirm work-motion-surface" data-motion={motion}
+    aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onDismiss() }}>
+    <h2 id={titleId} ref={heading} tabIndex={-1}>Выберите заявку</h2>
+    <DataState query={query} loadingLabel="Загружаем заявки…">{requests => {
+      const active = requests.filter(request => !request.isCancelled && !request.isArchived)
+      if (!active.length) return <>
+        <p>У вас пока нет активных заявок.</p>
+        <div className="record-actions">
+          <Link className="button button-red" to="/requests/new">Создать заявку</Link>
+          <button type="button" className="button button-outline" onClick={onDismiss}>Закрыть</button>
+        </div>
+      </>
+      return <form className="record-fields" onSubmit={event => {
+        event.preventDefault()
+        const requestId = String(new FormData(event.currentTarget).get('request'))
+        if (!active.some(request => request.id === requestId)) return
+        const params = new URLSearchParams({ request: requestId, placement: placementId, from: 'catalog' })
+        navigate('/offers/new?' + params)
+      }}>
+        <label>Активная заявка
+          <select name="request" defaultValue="" required>
+            <option value="" disabled>Выберите заявку</option>
+            {active.map(request => <option key={request.id} value={request.id}>{request.title}</option>)}
+          </select>
+        </label>
+        <div className="record-actions">
+          <button className="button button-red">Продолжить</button>
+          <button type="button" className="button button-outline" onClick={onDismiss}>Закрыть</button>
+        </div>
+      </form>
+    }}</DataState>
+    {query.state.status !== 'ready' && <div className="record-actions">
+      <button type="button" className="button button-outline" onClick={onDismiss}>Закрыть</button>
+    </div>}
+  </dialog>
+}
+
+type ActiveDeal = { id: string; placementTitle: string; amountKzt: number; startDate: string; endDate: string }
+
 export function RecordDetail({ kind }: { kind: RecordKind }) {
   const { id } = useParams()
   const { endpoint, route, list, edit } = config[kind]
@@ -208,6 +297,7 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
   const formats = useApiData<Formats>('/api/placement-formats')
   const [action, setAction] = useState({ busy: false, error: '', notice: '' })
   const [confirmation, setConfirmation] = useState<{ action: 'cancel' | 'trash'; motion: boolean }>()
+  const impact = useApiData<ActiveDeal[]>(confirmation?.action === 'trash' ? '/api/trash/impact/' + kind + '/' + id : null)
   const inFlight = useRef(false)
   const navigate = useNavigate()
   const { notifyTrash } = useOutletContext<OutletTrashContext>()
@@ -270,6 +360,9 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
           <h1>{item.title}</h1>
         </div></div>
         <div className="record-detail">
+          {isPlacement && <p className="record-meta">
+            <Link className="work-text-link" to={item.isMine ? '/account' : '/profiles/' + item.ownerId}>Профиль владельца <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          </p>}
           <dl className="record-values">
             <div><dt>{isPlacement ? 'Ориентировочная цена' : 'Бюджет'}</dt>
               <dd>{formatMoney(isPlacement ? item.priceKzt : item.budgetKzt)}</dd></div>
@@ -284,6 +377,8 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
             ? <div className="record-no-photo"><PlacementCover /></div>
             : <PhotoGallery ids={item.photoIds} />}
           {action.error && !confirmation && <p className="form-error" role="alert">{action.error}</p>}
+          {isPlacement && item.isPublished && !item.isArchived && !item.isMine &&
+            <PlacementOfferAction placementId={item.id} key={item.id} />}
           {canDelete && <div className="record-actions">
             {!isPlacement && <Link className="button button-red" to={route + '/' + item.id + '/matches'}>
               <SlidersHorizontal size={16} aria-hidden="true" />Подобрать площадки
@@ -296,13 +391,28 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
             {!isPlacement && canEdit && <button type="button" className="button button-outline" aria-haspopup="dialog" onClick={event => openConfirmation('cancel', event.detail > 0, event.currentTarget)}>Отменить заявку</button>}
             <button type="button" className="button button-outline" disabled={action.busy} aria-haspopup="dialog" onClick={event => openConfirmation('trash', event.detail > 0, event.currentTarget)}>Удалить</button>
           </div>}
+          {canEdit && !isPlacement && <PublishRequest item={item} changed={query.reload} />}
+          {canEdit && isPlacement && item.isPublished && <AnnouncePlacement id={item.id} key={item.id} />}
           {confirmation && <RecordConfirmDialog action={confirmation.action} motion={confirmation.motion}
-            busy={action.busy} error={action.error} offersUrl={isPlacement ? '/offers' : '/offers?direction=outgoing'}
+            busy={action.busy} error={action.error}
+            confirmDisabled={confirmation.action === 'trash' && impact.state.status !== 'ready'}
+            offersUrl={isPlacement ? '/offers' : '/offers?direction=outgoing'}
             onConfirm={motion => confirmation.action === 'trash' ? void remove(item, motion) : void changeStatus(item)}
             onDismiss={() => {
               setConfirmation(undefined)
               setAction({ busy: false, error: '', notice: '' })
-            }} />}
+            }}>
+            {confirmation.action === 'trash' && <DataState query={impact} loadingLabel="Проверяем связанные сделки…">{deals =>
+              deals.length > 0 && <div className="trash-impact">
+                <p>Есть активные сделки. После удаления записи они останутся активными.</p>
+                <ul>{deals.map(deal => <li key={deal.id}>
+                  <Link to={'/deals/' + deal.id} className="work-text-link">
+                    {deal.placementTitle} · {formatMoney(deal.amountKzt)} · {formatPeriod(deal.startDate, deal.endDate)}
+                  </Link>
+                </li>)}</ul>
+              </div>
+            }</DataState>}
+          </RecordConfirmDialog>}
         </div>
       </>
     }}</DataState>}</DataState>

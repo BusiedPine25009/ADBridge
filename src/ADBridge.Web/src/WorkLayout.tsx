@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronDown, ClipboardList, Handshake, LayoutGrid, LogOut, Menu, PanelsTopLeft, Send, ShieldCheck, Trash2, UserRound, X } from 'lucide-react'
+import { ArrowUpRight, Bell, ChevronDown, ClipboardList, Handshake, LayoutGrid, LogOut, Menu, MessageCircle, Settings, PanelsTopLeft, Send, ShieldCheck, Megaphone, UsersRound, Trash2, UserRound, X } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useApiData } from './WorkspaceRecords'
 import TrashNotice from './TrashNotice'
 import { restoredRecordUrl } from './trash'
 import type { OutletTrashContext, TrashRecord } from './trash'
@@ -12,7 +13,10 @@ const sections = [
   { path: '/app', label: 'Обзор', icon: LayoutGrid },
   { path: '/catalog', label: 'Каталог площадок', icon: PanelsTopLeft },
   { path: '/requests', label: 'Мои заявки', icon: ClipboardList },
+  { path: '/open-requests', label: 'Все заявки', icon: Megaphone },
+  { path: '/subscriptions', label: 'Подписки', icon: UsersRound },
   { path: '/offers', label: 'Предложения', icon: Send },
+  { path: '/chats', label: 'Чаты', icon: MessageCircle },
   { path: '/deals', label: 'Сделки', icon: Handshake },
   { path: '/trash', label: 'Корзина', icon: Trash2 },
   { path: '/account', label: 'Личный кабинет', icon: UserRound },
@@ -28,6 +32,10 @@ function pageTitle(pathname: string) {
     if (action === 'matches') return 'Подбор площадок'
     return id === 'new' ? 'Создать заявку' : action === 'edit' ? 'Редактировать заявку' : 'Карточка заявки'
   }
+  if (section === 'notifications') return 'Уведомления'
+  if (section === 'account' && id === 'settings') return 'Настройки аккаунта'
+  if (section === 'deals' && id) return 'Карточка сделки'
+  if (section === 'profiles') return 'Профиль'
   if (section === 'offers' && id === 'new') return 'Новое предложение'
   return [...sections, adminSection].find(item => item.path === '/' + section)?.label ?? 'Рабочее пространство'
 }
@@ -38,11 +46,12 @@ export function WorkspaceAvatar({ name }: { name: string }) {
   return <span className="work-avatar" aria-hidden="true">{initials.toLocaleUpperCase('ru') || 'A'}</span>
 }
 
-function WorkspaceNav({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate?: () => void }) {
+function WorkspaceNav({ isAdmin, offerCount, onNavigate }: { isAdmin: boolean; offerCount: number; onNavigate?: () => void }) {
   function link({ path, label, icon: Icon }: typeof sections[number]) {
     return <NavLink key={path} to={path} end={path === '/app'} onClick={onNavigate}>
       <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
       <span>{label}</span>
+      {path === '/offers' && offerCount > 0 && <span className="work-unread" aria-label={offerCount + ' ожидают ответа'}>{offerCount}</span>}
     </NavLink>
   }
 
@@ -116,6 +125,7 @@ function AccountMenu({ user, logout }: { user: WorkspaceUser; logout: () => Prom
       <Link to="/account" onClick={() => { if (menu.current) menu.current.open = false }}>
         <UserRound size={17} aria-hidden="true" />Личный кабинет
       </Link>
+      <Link to="/account/settings"><Settings size={17} aria-hidden="true" />Настройки аккаунта</Link>
       <button type="button" disabled={busy} onClick={() => void signOut()}>
         <LogOut size={17} aria-hidden="true" />{busy ? 'Выходим…' : 'Выйти'}
       </button>
@@ -126,6 +136,10 @@ function AccountMenu({ user, logout }: { user: WorkspaceUser; logout: () => Prom
 
 export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logout: () => Promise<void> }) {
   const { pathname } = useLocation()
+  const pendingOffers = useApiData<{ count: number }>('/api/offers/pending-count', 5000)
+  const notifications = useApiData<{ count: number }>('/api/notifications/unread-count', 5000)
+  const unread = notifications.state.status === 'ready' ? notifications.state.data.count : 0
+  const offerCount = pendingOffers.state.status === 'ready' ? pendingOffers.state.data.count : 0
   const navigate = useNavigate()
   const [notice, setNotice] = useState<{ record: TrashRecord; motion: boolean }>()
   const clearNotice = useCallback(() => setNotice(undefined), [])
@@ -149,7 +163,7 @@ export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logo
     <a className="work-skip" href="#work-main">К содержанию</a>
     <aside className="work-sidebar">
       <WorkspaceBrand />
-      <WorkspaceNav isAdmin={user.isAdmin} />
+      <WorkspaceNav isAdmin={user.isAdmin} offerCount={offerCount} />
     </aside>
     <div className="work-body">
       <header className="work-topbar">
@@ -163,6 +177,9 @@ export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logo
         </div>
         <div className="work-topbar-actions">
           <Link to="/" className="work-public-link">О платформе <ArrowUpRight size={16} aria-hidden="true" /></Link>
+          <Link to="/notifications" className="work-notification-button" aria-label={unread ? 'Уведомления · ' + unread + ' непрочитанных' : 'Уведомления'}>
+            <Bell size={19} aria-hidden="true" />{unread > 0 && <span className="work-unread">{unread}</span>}
+          </Link>
           <AccountMenu user={user} logout={logout} />
         </div>
       </header>
@@ -185,7 +202,7 @@ export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logo
             <X size={21} aria-hidden="true" />
           </button>
         </div>
-        <WorkspaceNav isAdmin={user.isAdmin} onNavigate={closeDrawer} />
+        <WorkspaceNav isAdmin={user.isAdmin} offerCount={offerCount} onNavigate={closeDrawer} />
       </div>
     </dialog>
   </div>

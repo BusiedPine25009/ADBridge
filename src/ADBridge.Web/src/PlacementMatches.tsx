@@ -10,6 +10,7 @@ type PlacementMatch = {
   priceKzt: number | null
   priceLabel: string
   explanation: string
+  clarify: string[]
   canOffer: boolean
 }
 type MatchResults = {
@@ -18,8 +19,12 @@ type MatchResults = {
   endDate: string | null
   noFilters: boolean
   limit: number
-  availabilityNote: string
   items: PlacementMatch[]
+}
+
+const clarificationLabels: Record<string, string> = {
+  availability: 'доступность на даты', price: 'итоговую цену', country: 'страну размещения',
+  audienceCountry: 'страну аудитории', period: 'период размещения',
 }
 
 export default function PlacementMatches() {
@@ -37,14 +42,14 @@ export default function PlacementMatches() {
           <Link className="work-text-link" to={requestUrl}>{results.requestTitle}</Link>
           <p>{formatPeriod(results.startDate, results.endDate)}</p>
           {results.noFilters && <p>Фильтры не заданы. Показываем до {results.limit} опубликованных площадок.</p>}
-          {results.items.length > 0 && <p>{results.availabilityNote}</p>}
         </div>
       </section>
       {results.items.length > 0 ? <div className="record-grid" aria-label="Найденные площадки">
         {results.items.map(item => <article key={item.id} className="record-card match-card">
           <p className="record-meta">{item.city ? item.city + ' · ' : ''}{item.format}</p>
           <h2>{item.title}</h2>
-          <p className="match-explanation">{item.explanation}</p>
+          {item.explanation && <p className="match-explanation">{item.explanation}</p>}
+          <p className="match-explanation">Уточнить {item.clarify.map(field => clarificationLabels[field] ?? field).join(', ')}.</p>
           <dl className="match-price"><div><dt>{item.priceLabel}</dt><dd>{formatMoney(item.priceKzt)}</dd></div></dl>
           <div className="record-actions">
           {item.canOffer && <Link className="button button-red" to={'/offers/new?' + new URLSearchParams({ request: id ?? '', placement: item.id })}>Предложить размещение</Link>}

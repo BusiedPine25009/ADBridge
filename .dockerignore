@@ -8,3 +8,5 @@
 
 src/ADBridge.Api/data/photos
 data/photos
+src/ADBridge.Api/data/phone-outbox
+data/phone-outbox

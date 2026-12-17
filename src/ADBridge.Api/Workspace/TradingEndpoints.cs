@@ -14,12 +14,19 @@ internal static class TradingEndpoints
     public static void MapTradingReads(this RouteGroupBuilder group)
     {
         group.MapGet("/offers", ListOffers);
+        group.MapGet("/offers/pending-count", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            var current = UserId(user);
+            return Results.Ok(new { count = await db.PlacementOffers.CountAsync(item =>
+                (item.PublisherInitiated ? item.AdvertiserId : item.PublisherId) == current && item.Status == Pending, ct) });
+        });
         group.MapGet("/deals", ListDeals);
     }
 
     public static void MapTradingWrites(this RouteGroupBuilder group)
     {
         group.MapPost("/offers", CreateOffer);
+        group.MapPost("/offers/response", CreateResponse);
         group.MapPost("/offers/{id:guid}/{decision}", DecideOffer);
     }
 
@@ -32,7 +39,8 @@ internal static class TradingEndpoints
             .Select(item => new
             {
                 item.Id, item.PlacementTitle, item.AmountKzt, item.StartDate, item.EndDate, item.Comment, item.Status,
-                Incoming = item.PublisherId == current,
+                Incoming = (item.PublisherInitiated ? item.AdvertiserId : item.PublisherId) == current,
+                item.PublisherInitiated,
                 RequestId = item.AdvertiserId == current && db.AdRequests.Any(request => request.Id == item.RequestId &&
                     request.DeletedAtUtc == null) ? (Guid?)item.RequestId : null,
                 PlacementId = db.Placements.Any(placement => placement.Id == item.PlacementId &&
@@ -51,6 +59,11 @@ internal static class TradingEndpoints
             {
                 item.Id, item.PlacementTitle, item.AmountKzt, item.StartDate, item.EndDate, item.Comment,
                 Incoming = item.Offer.PublisherId == current,
+                Completed = item.CompletedAtUtc != null,
+                Cancelled = item.CancelledAtUtc != null,
+                AwaitingReview = item.CancelledAtUtc == null && db.DealSubmissions.Any(submission => submission.DealId == item.Id && submission.Decision == null),
+                Unread = db.DealMessages.Count(message => message.DealId == item.Id && message.SenderId != current
+                    && message.Id > (item.Offer.PublisherId == current ? item.PublisherReadThrough : item.AdvertiserReadThrough)),
                 RequestId = item.Offer.AdvertiserId == current && db.AdRequests.Any(request => request.Id == item.Offer.RequestId &&
                     request.DeletedAtUtc == null) ? (Guid?)item.Offer.RequestId : null,
                 PlacementId = db.Placements.Any(placement => placement.Id == item.Offer.PlacementId &&
@@ -59,7 +72,13 @@ internal static class TradingEndpoints
         return Results.Ok(items);
     }
 
-    private static async Task<IResult> CreateOffer(OfferInput input, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
+    private static Task<IResult> CreateOffer(OfferInput input, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        Create(input, false, db, user, ct);
+
+    private static Task<IResult> CreateResponse(OfferInput input, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        Create(input, true, db, user, ct);
+
+    private static async Task<IResult> Create(OfferInput input, bool response, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>();
         if (input.AmountKzt is not (>= 1 and <= 9_007_199_254_740_991))
@@ -73,26 +92,30 @@ internal static class TradingEndpoints
         var current = UserId(user);
         // SQLite serializes writers. Keep the eligibility reads and the write in the same transaction.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var request = await db.AdRequests.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == input.RequestId && item.OwnerId == current && item.DeletedAtUtc == null, ct);
+        var requests = response ? OpenRequests.Visible(db, current)
+            : db.AdRequests.Where(item => item.OwnerId == current && item.DeletedAtUtc == null);
+        var request = await requests.AsNoTracking().SingleOrDefaultAsync(item => item.Id == input.RequestId, ct);
         if (request is null) return Missing();
         var placement = await db.Placements.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == input.PlacementId && item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null, ct);
+            .SingleOrDefaultAsync(item => item.Id == input.PlacementId && item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null &&
+                (!response || item.OwnerId == current), ct);
         if (placement is null) return Missing();
         if (request.IsCancelled || request.IsArchived) return Conflict("Заявка отменена или архивирована.");
-        if (placement.OwnerId == current) return Conflict("Нельзя отправить предложение на свою площадку.");
+        if (request.OwnerId == placement.OwnerId)
+            return Conflict(response ? "Нельзя откликнуться на собственную заявку." : "Нельзя отправить предложение на свою площадку.");
         if (await db.PlacementOffers.AnyAsync(item => item.RequestId == request.Id
             && item.PlacementId == placement.Id && item.Status == Pending, ct))
             return Conflict("Предложение по этой заявке и площадке уже ожидает ответа.");
 
         var offer = new PlacementOffer
         {
-            RequestId = request.Id, PlacementId = placement.Id, AdvertiserId = current,
+            RequestId = request.Id, PlacementId = placement.Id, AdvertiserId = request.OwnerId, PublisherInitiated = response,
             PublisherId = placement.OwnerId, PlacementTitle = placement.Title,
             AmountKzt = input.AmountKzt!.Value, StartDate = input.StartDate!.Value, EndDate = input.EndDate!.Value,
             Comment = string.IsNullOrEmpty(comment) ? null : comment, CreatedAtUtc = DateTime.UtcNow
         };
         db.PlacementOffers.Add(offer);
+        SocialEndpoints.Notify(db, offer.RecipientId, response ? "response" : "offer", offer.Id, "offer:" + offer.Id);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.Created("/offers", new { offer.Id });
@@ -112,10 +135,9 @@ internal static class TradingEndpoints
 
         var current = UserId(user);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var offer = await db.PlacementOffers.SingleOrDefaultAsync(item => item.Id == id &&
-            (status == Withdrawn ? item.AdvertiserId == current : item.PublisherId == current), ct);
-        if (offer is null) return Missing();
-        if (offer.Status == Accepted && status == Accepted) return Results.NoContent();
+        var offer = await db.PlacementOffers.SingleOrDefaultAsync(item => item.Id == id, ct);
+        if (offer is null || current != (status == Withdrawn ? offer.SenderId : offer.RecipientId)) return Missing();
+        if (offer.Status == status) return Results.NoContent();
         if (offer.Status != Pending) return Conflict("Это предложение уже обработано.");
 
         if (status == Accepted)
@@ -132,8 +154,11 @@ internal static class TradingEndpoints
                 AmountKzt = offer.AmountKzt, StartDate = offer.StartDate, EndDate = offer.EndDate,
                 Comment = offer.Comment, AcceptedAtUtc = DateTime.UtcNow
             });
+            DealEndpoints.AddSystemMessage(db, offer.Id, current, "Новая сделка согласована", DateTime.UtcNow);
         }
         offer.Status = status;
+        var notify = status == Withdrawn ? offer.RecipientId : offer.SenderId;
+        SocialEndpoints.Notify(db, notify, status, offer.Id, "decision:" + offer.Id);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.NoContent();

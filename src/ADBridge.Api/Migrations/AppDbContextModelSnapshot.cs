@@ -23,6 +23,9 @@ namespace ADBridge.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Audience")
+                        .HasColumnType("TEXT");
+
                     b.Property<long?>("BudgetKzt")
                         .HasColumnType("INTEGER");
 
@@ -57,6 +60,9 @@ namespace ADBridge.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateOnly?>("StartDate")
                         .HasColumnType("TEXT");
 
@@ -78,6 +84,9 @@ namespace ADBridge.Api.Migrations
 
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("AvatarId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
@@ -117,6 +126,12 @@ namespace ADBridge.Api.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ProfileCity")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProfileDescription")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("TEXT");
 
@@ -136,7 +151,191 @@ namespace ADBridge.Api.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
 
+                    b.HasIndex("PhoneNumber")
+                        .IsUnique()
+                        .HasFilter("PhoneNumberConfirmed = 1 AND PhoneNumber IS NOT NULL");
+
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.ChatAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.ToTable("ChatAttachment");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.DealMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("DealId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsSystem")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SenderId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderId");
+
+                    b.HasIndex("DealId", "Id");
+
+                    b.HasIndex("DealId", "SenderId", "ClientId")
+                        .IsUnique();
+
+                    b.ToTable("DealMessages");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.DealReview", b =>
+                {
+                    b.Property<Guid>("DealId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AuthorId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RecipientId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("DealId", "AuthorId");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("RecipientId");
+
+                    b.ToTable("DealReviews", t =>
+                        {
+                            t.HasCheckConstraint("CK_DealReview_Rating", "Rating BETWEEN 1 AND 5");
+                        });
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.DealSubmission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Comment")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("DealId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DecidedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Decision")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Feedback")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Link")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("PhotoId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DealId")
+                        .IsUnique()
+                        .HasFilter("Decision IS NULL");
+
+                    b.HasIndex("PhotoId")
+                        .IsUnique();
+
+                    b.ToTable("DealSubmissions");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.PhoneChallenge", b =>
+                {
+                    b.Property<string>("Number")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("Nonce")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SendCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("SentUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Used")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("WindowUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Number");
+
+                    b.ToTable("PhoneChallenge");
                 });
 
             modelBuilder.Entity("ADBridge.Api.Data.Placement", b =>
@@ -196,6 +395,25 @@ namespace ADBridge.Api.Migrations
                     b.ToTable("Placements");
                 });
 
+            modelBuilder.Entity("ADBridge.Api.Data.PlacementAnnouncement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PlacementId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlacementId");
+
+                    b.ToTable("PlacementAnnouncement");
+                });
+
             modelBuilder.Entity("ADBridge.Api.Data.PlacementDeal", b =>
                 {
                     b.Property<Guid>("Id")
@@ -204,10 +422,25 @@ namespace ADBridge.Api.Migrations
                     b.Property<DateTime>("AcceptedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("AdvertiserReadThrough")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("AmountKzt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CancellationReason")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CancelledById")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Comment")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<DateOnly>("EndDate")
@@ -216,6 +449,9 @@ namespace ADBridge.Api.Migrations
                     b.Property<string>("PlacementTitle")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<long>("PublisherReadThrough")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("TEXT");
@@ -258,6 +494,9 @@ namespace ADBridge.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("PublisherInitiated")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("RequestId")
                         .HasColumnType("TEXT");
 
@@ -281,6 +520,41 @@ namespace ADBridge.Api.Migrations
                         .HasFilter("Status = 'pending'");
 
                     b.ToTable("PlacementOffers");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.PortfolioEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("PhotoId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("PlacementId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("PhotoId")
+                        .IsUnique();
+
+                    b.HasIndex("PlacementId");
+
+                    b.ToTable("PortfolioEntries");
                 });
 
             modelBuilder.Entity("ADBridge.Api.Data.RecordPhoto", b =>
@@ -315,6 +589,73 @@ namespace ADBridge.Api.Migrations
                         {
                             t.HasCheckConstraint("CK_RecordPhoto_Parent", "(PlacementId IS NULL) <> (AdRequestId IS NULL)");
                         });
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.SharedPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SharedPhotos");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.UserFollow", b =>
+                {
+                    b.Property<string>("FollowerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AuthorId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("FollowerId", "AuthorId");
+
+                    b.HasIndex("AuthorId");
+
+                    b.ToTable("Follows");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.WorkspaceNotification", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecipientId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientId", "EventKey")
+                        .IsUnique();
+
+                    b.HasIndex("RecipientId", "IsRead");
+
+                    b.ToTable("Notifications");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -454,11 +795,88 @@ namespace ADBridge.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ADBridge.Api.Data.ChatAttachment", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.DealMessage", "Message")
+                        .WithMany("Attachments")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.DealMessage", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.PlacementDeal", null)
+                        .WithMany()
+                        .HasForeignKey("DealId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ADBridge.Api.Data.AppUser", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Sender");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.DealReview", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.AppUser", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ADBridge.Api.Data.PlacementDeal", null)
+                        .WithMany()
+                        .HasForeignKey("DealId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ADBridge.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.DealSubmission", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.PlacementDeal", "Deal")
+                        .WithMany()
+                        .HasForeignKey("DealId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ADBridge.Api.Data.SharedPhoto", "Photo")
+                        .WithOne()
+                        .HasForeignKey("ADBridge.Api.Data.DealSubmission", "PhotoId");
+
+                    b.Navigation("Deal");
+
+                    b.Navigation("Photo");
+                });
+
             modelBuilder.Entity("ADBridge.Api.Data.Placement", b =>
                 {
                     b.HasOne("ADBridge.Api.Data.AppUser", null)
                         .WithMany()
                         .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.PlacementAnnouncement", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.Placement", null)
+                        .WithMany()
+                        .HasForeignKey("PlacementId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -489,6 +907,28 @@ namespace ADBridge.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ADBridge.Api.Data.PortfolioEntry", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ADBridge.Api.Data.SharedPhoto", "Photo")
+                        .WithOne()
+                        .HasForeignKey("ADBridge.Api.Data.PortfolioEntry", "PhotoId");
+
+                    b.HasOne("ADBridge.Api.Data.Placement", "Placement")
+                        .WithMany()
+                        .HasForeignKey("PlacementId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Photo");
+
+                    b.Navigation("Placement");
+                });
+
             modelBuilder.Entity("ADBridge.Api.Data.RecordPhoto", b =>
                 {
                     b.HasOne("ADBridge.Api.Data.AdRequest", "AdRequest")
@@ -502,6 +942,32 @@ namespace ADBridge.Api.Migrations
                     b.Navigation("AdRequest");
 
                     b.Navigation("Placement");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.UserFollow", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.AppUser", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ADBridge.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("FollowerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.WorkspaceNotification", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -558,6 +1024,11 @@ namespace ADBridge.Api.Migrations
             modelBuilder.Entity("ADBridge.Api.Data.AdRequest", b =>
                 {
                     b.Navigation("Photos");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.DealMessage", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
             modelBuilder.Entity("ADBridge.Api.Data.Placement", b =>

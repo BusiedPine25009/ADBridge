@@ -24,7 +24,7 @@ const offerStatuses = {
   declined: 'Отклонено',
   withdrawn: 'Отозвано',
 }
-type Offer = Terms & { status: keyof typeof offerStatuses }
+type Offer = Terms & { publisherInitiated: boolean; status: keyof typeof offerStatuses }
 type Decision = 'accept' | 'decline' | 'withdraw'
 
 function TermsDetails({ item }: { item: Terms }) {
@@ -69,11 +69,12 @@ function OfferCard({ item }: { item: Offer }) {
     }
   }
 
-  return <article className="record-card trading-card" aria-busy={busy}>
+  return <article id={'offer-' + item.id} className="record-card trading-card" aria-busy={busy}>
     <span ref={statusLabel} tabIndex={-1} role="status"
       className={'work-status-pill offer-status' + (status === 'accepted' ? ' work-status-active' : '')}>
       <span key={status} className="offer-status-label work-motion-surface" data-motion={motion}>{offerStatuses[status]}</span>
     </span>
+    {item.publisherInitiated && <p className="record-meta">Отклик на открытую заявку</p>}
     <h2>{item.placementTitle}</h2>
     <TermsDetails item={item} />
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -83,18 +84,25 @@ function OfferCard({ item }: { item: Offer }) {
         <button className="button button-outline" type="button" disabled={busy} onClick={event => void decide('decline', event.detail > 0, event.currentTarget)}>Отклонить</button>
       </> : <button className="button button-outline" type="button" disabled={busy} onClick={event => void decide('withdraw', event.detail > 0, event.currentTarget)}>Отозвать</button>}
     </div>}
-    {status === 'accepted' && <Link className="work-text-link" to={'/deals#deal-' + item.id}>Открыть сделку <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+    {status === 'accepted' && <Link className="work-text-link" to={'/deals/' + item.id}>Открыть сделку <ArrowUpRight size={15} aria-hidden="true" /></Link>}
   </article>
 }
 
 export function OffersPage() {
   const [search] = useSearchParams()
   const incoming = search.get('direction') !== 'outgoing'
-  const query = useApiData<Offer[]>('/api/offers')
+  const query = useApiData<Offer[]>('/api/offers', 5000)
+  const { state, hash } = useLocation()
+  useEffect(() => {
+    if (hash && query.state.status === 'ready') document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'center' })
+  }, [hash, query.state.status])
   return <main className="work-page records-page">
     <div className="work-page-heading">
       <div><h1>Предложения</h1><p>Согласуйте сумму и даты размещения.</p></div>
     </div>
+    {!incoming && typeof state?.sent === 'string' && <p className="record-notice" role="status">
+      {state.response ? 'Отклик отправлен.' : 'Предложение отправлено.'} <Link className="work-text-link" to={'/offers?direction=outgoing#offer-' + state.sent}>Посмотреть в исходящих</Link>
+    </p>}
     <nav className="record-tabs" aria-label="Направление предложений">
       <Link to="/offers" aria-current={incoming ? 'page' : undefined}>Входящие</Link>
       <Link to="/offers?direction=outgoing" aria-current={!incoming ? 'page' : undefined}>Исходящие</Link>
@@ -112,27 +120,45 @@ export function OffersPage() {
 }
 
 export function DealsPage() {
-  const query = useApiData<Terms[]>('/api/deals')
+  const query = useApiData<(Terms & { completed: boolean; cancelled: boolean; awaitingReview: boolean; unread: number })[]>('/api/deals', 5000)
   const { hash } = useLocation()
   useEffect(() => {
     if (hash && query.state.status === 'ready') document.getElementById(hash.slice(1))?.scrollIntoView()
   }, [hash, query.state.status])
   return <main className="work-page records-page">
     <div className="work-page-heading"><div><h1>Сделки</h1><p>Согласованные размещения и их условия.</p></div></div>
-    <DataState query={query}>{deals => deals.length > 0
-      ? <div className="record-grid">{deals.map(item => <article className="record-card trading-card" key={item.id} id={'deal-' + item.id}>
-        <span className="work-status-pill work-status-active">Согласована</span>
-        <h2>{item.placementTitle}</h2>
-        <TermsDetails item={item} />
-      </article>)}</div>
-      : <section className="work-panel work-empty">
+    <DataState query={query}>{deals => {
+      const groups = [
+        { title: 'Активные сделки', items: deals.filter(item => !item.completed && !item.cancelled) },
+        { title: 'История сделок', items: deals.filter(item => item.completed || item.cancelled) },
+      ]
+      if (!deals.length) return <section className="work-panel work-empty">
         <h2>Сделок пока нет</h2><p>Сделка появится после принятия предложения.</p>
         <Link className="work-text-link" to="/offers">К предложениям <ArrowUpRight size={15} aria-hidden="true" /></Link>
-      </section>}</DataState>
+      </section>
+      return <div className="deal-stack">{groups.map(({ title, items }) => <section className="profile-section" key={title}>
+        <h2>{title}</h2>
+        {items.length === 0 ? <p className="record-message">В этом разделе пока нет сделок.</p>
+          : <div className="record-grid">{items.map(item => <article className="record-card trading-card" key={item.id} id={'deal-' + item.id}>
+            <div className="deal-list-status">
+              <span className="work-status-pill">{item.cancelled ? 'Отменена' : item.completed ? 'Завершена' : item.awaitingReview ? 'Результат на проверке' : 'В работе'}</span>
+              {item.unread > 0 && <span className="deal-unread">Непрочитанных · {item.unread}</span>}
+            </div>
+            <h3>{item.placementTitle}</h3>
+            <TermsDetails item={item} />
+            <Link className="button button-outline" to={'/deals/' + item.id}>Открыть сделку <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          </article>)}</div>}
+      </section>)}</div>
+    }}</DataState>
   </main>
 }
 
-function OfferForm({ request, placement }: { request: AdRequest; placement: Placement }) {
+type OfferRequest = Pick<AdRequest, 'id' | 'title' | 'budgetKzt' | 'startDate' | 'endDate'> &
+  Partial<Pick<AdRequest, 'isCancelled' | 'isArchived'>>
+
+export function OfferForm({ request, placement, response = false }: {
+  request: OfferRequest; placement: Placement; response?: boolean
+}) {
   const navigate = useNavigate()
   const saving = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -152,11 +178,11 @@ function OfferForm({ request, placement }: { request: AdRequest; placement: Plac
     setBusy(true)
     setError('')
     try {
-      await apiRequest('/api/offers', { method: 'POST', body: JSON.stringify({
+      const created = await apiRequest<{ id: string }>(response ? '/api/offers/response' : '/api/offers', { method: 'POST', body: JSON.stringify({
         requestId: request.id, placementId: placement.id, amountKzt: Number(data.get('amount')),
         startDate, endDate, comment: String(data.get('comment')).trim() || null,
       }) })
-      navigate('/offers?direction=outgoing')
+      navigate('/offers?direction=outgoing', { state: { sent: created.id, response } })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Не удалось отправить предложение.')
       setBusy(false)
@@ -165,7 +191,7 @@ function OfferForm({ request, placement }: { request: AdRequest; placement: Plac
     }
   }
 
-  if (request.isCancelled || request.isArchived || !placement.isPublished || placement.isMine) {
+  if (request.isCancelled || request.isArchived || !placement.isPublished || placement.isMine !== response) {
     return <p className="record-message" role="alert">Для этой заявки и площадки предложение недоступно.</p>
   }
 
@@ -185,7 +211,7 @@ function OfferForm({ request, placement }: { request: AdRequest; placement: Plac
       <textarea name="comment" maxLength={2000} rows={4} />
     </label>
     {error && <p className="form-error" role="alert">{error}</p>}
-    <div className="record-actions"><button className="button button-red" disabled={busy}>{busy ? 'Отправляем…' : 'Отправить предложение'}</button></div>
+    <div className="record-actions"><button className="button button-red" disabled={busy}>{busy ? 'Отправляем…' : response ? 'Отправить отклик' : 'Отправить предложение'}</button></div>
   </form>
 }
 
@@ -195,15 +221,18 @@ export function OfferEditor() {
   const placementId = search.get('placement')
   const request = useApiData<AdRequest>(requestId && '/api/ad-requests/' + encodeURIComponent(requestId))
   const placement = useApiData<Placement>(placementId && '/api/placements/' + encodeURIComponent(placementId))
+  const fromCatalog = search.get('from') === 'catalog' && placementId !== null
+  const backUrl = fromCatalog ? '/catalog/' + encodeURIComponent(placementId)
+    : requestId ? '/requests/' + encodeURIComponent(requestId) + '/matches' : '/requests'
   return <main className="work-page records-page">
-    <Link className="records-back" to={requestId ? '/requests/' + encodeURIComponent(requestId) + '/matches' : '/requests'}>
-      <ArrowLeft size={16} aria-hidden="true" />К подбору площадок
+    <Link className="records-back" to={backUrl}>
+      <ArrowLeft size={16} aria-hidden="true" />{fromCatalog ? 'К площадке' : 'К подбору площадок'}
     </Link>
     <div className="work-page-heading"><div><h1>Новое предложение</h1><p>Проверьте сумму и обе даты. Владелец площадки увидит эти условия и ваш комментарий.</p></div></div>
     {requestId && placementId
       ? <DataState query={request}>{item => <DataState query={placement}>{site =>
         <OfferForm request={item} placement={site} key={item.id + site.id} />
       }</DataState>}</DataState>
-      : <p className="record-message" role="alert">Выберите площадку в результатах подбора.</p>}
+      : <p className="record-message" role="alert">Выберите площадку и заявку для предложения.</p>}
   </main>
 }

@@ -16,6 +16,11 @@ export default function WorkspaceOverview({ user }: { user: WorkspaceUser }) {
       </div>
     </div>
 
+    <nav className="work-page-actions" aria-label="Разделы обзора">
+      <Link className="work-text-link" to="/open-requests">Все заявки <ArrowRight size={16} aria-hidden="true" /></Link>
+      <Link className="work-text-link" to="/deals">Сделки <ArrowRight size={16} aria-hidden="true" /></Link>
+    </nav>
+
     <section className="work-summary" aria-label="Сводка по записям">
       <DataState query={placements}>{catalog => {
         const published = catalog.items.filter(item => item.isPublished).length
@@ -34,8 +39,8 @@ export default function WorkspaceOverview({ user }: { user: WorkspaceUser }) {
     </section>
 
     {requests.state.status === 'ready' &&
-      <RequestList items={requests.state.data.slice(0, 5)} title="Последние заявки"
-        action={<Link className="work-text-link" to="/requests">Все заявки <ArrowRight size={16} aria-hidden="true" /></Link>} />
+      <RequestList items={requests.state.data.slice(0, 5)} title="Последние мои заявки"
+        action={<Link className="work-text-link" to="/requests">Мои заявки <ArrowRight size={16} aria-hidden="true" /></Link>} />
     }
     {placements.state.status === 'ready' && placements.state.data.items.length === 0 &&
       <section className="work-panel work-overview-prompt">

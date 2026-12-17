@@ -3,6 +3,10 @@ const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
 
 export const photoUrl = (id: string) => apiBaseUrl + '/api/photos/' + encodeURIComponent(id)
 
+export const sharedPhotoUrl = (id: string) => apiBaseUrl + '/api/shared-photos/' + encodeURIComponent(id)
+
+export const chatFileUrl = (id: string) => apiBaseUrl + '/api/chat-files/' + encodeURIComponent(id)
+
 let tokenRequest: Promise<string> | undefined
 
 async function fetchApi(path: string, init: RequestInit = {}) {
@@ -49,6 +53,6 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, retrie
     throw new Error(body?.message || details || body?.detail || fallback)
   }
 
-  if (['/api/auth/login', '/api/auth/register', '/api/auth/logout'].includes(path)) tokenRequest = undefined
+  if (['/api/auth/login', '/api/auth/register', '/api/auth/phone/login', '/api/auth/phone/register', '/api/auth/logout'].includes(path)) tokenRequest = undefined
   return body as T
 }

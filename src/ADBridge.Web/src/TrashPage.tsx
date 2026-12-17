@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react'
 import { ArchiveRestore, ClipboardList, PanelsTopLeft, Trash2 } from 'lucide-react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { apiRequest } from './api'
+import RecordConfirmDialog from './RecordConfirmDialog'
+import { useWriteAction } from './useWriteAction'
 import { restoreRecord, restoredRecordUrl } from './trash'
 import type { OutletTrashContext, TrashRecord } from './trash'
 import { DataState, useApiData } from './WorkspaceRecords'
@@ -8,7 +11,7 @@ import { DataState, useApiData } from './WorkspaceRecords'
 type TrashEntry = TrashRecord & { deletedAtUtc: string }
 const date = new Intl.DateTimeFormat('ru', { dateStyle: 'medium', timeStyle: 'short' })
 
-function TrashList({ entries }: { entries: TrashEntry[] }) {
+function TrashList({ entries, reload }: { entries: TrashEntry[]; reload: () => void }) {
   const { clearTrashNotice } = useOutletContext<OutletTrashContext>()
   const inFlight = useRef(new Set<string>())
   const feedback = useRef<HTMLAnchorElement>(null)
@@ -16,6 +19,8 @@ function TrashList({ entries }: { entries: TrashEntry[] }) {
   const [restored, setRestored] = useState<string[]>([])
   const [lastRestored, setLastRestored] = useState<TrashEntry>()
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [deletion, setDeletion] = useState<{ item?: TrashEntry; motion: boolean }>()
+  const purge = useWriteAction()
   const entriesLeft = entries.filter(item => !restored.includes(item.kind + item.id))
 
   async function restore(item: TrashEntry) {
@@ -39,6 +44,31 @@ function TrashList({ entries }: { entries: TrashEntry[] }) {
   }
 
   return <>
+    <div className="work-page-heading">
+      <div><h1>Корзина</h1><p>Здесь можно восстановить удалённую заявку или площадку.</p></div>
+      {entriesLeft.length > 0 && <button type="button" className="button button-outline" disabled={pending.length > 0}
+        onClick={event => {
+          event.currentTarget.focus()
+          setDeletion({ motion: event.detail > 0 })
+        }}>Очистить корзину</button>}
+    </div>
+    {deletion && <RecordConfirmDialog action={deletion.item ? 'purge' : 'empty'} motion={deletion.motion}
+      count={entriesLeft.length} busy={purge.busy} error={purge.error} onDismiss={() => setDeletion(undefined)}
+      onConfirm={() => void purge.run(async () => {
+        const item = deletion.item
+        if (item) {
+          await apiRequest('/api/trash/' + item.kind + '/' + item.id, { method: 'DELETE' })
+          clearTrashNotice(item)
+        } else {
+          const ids = (kind: TrashEntry['kind']) => entriesLeft.filter(entry => entry.kind === kind).map(entry => entry.id)
+          await apiRequest('/api/trash/empty', { method: 'POST', body: JSON.stringify({ placements: ids('placement'), requests: ids('request') }) })
+          entriesLeft.forEach(clearTrashNotice)
+        }
+        setDeletion(undefined)
+        reload()
+      })}>
+      {purge.error && <button type="button" className="button button-outline" onClick={reload}>Обновить список</button>}
+    </RecordConfirmDialog>}
     {lastRestored && <div className="record-notice trash-restored">
       <span role="status">{lastRestored.kind === 'placement' ? 'Площадка восстановлена как черновик.' : 'Заявка восстановлена.'}</span>
       <Link ref={feedback} className="work-text-link" to={restoredRecordUrl(lastRestored)}>Открыть запись</Link>
@@ -58,9 +88,13 @@ function TrashList({ entries }: { entries: TrashEntry[] }) {
             </p>
             {errors[key] && <p className="form-error" role="alert">{errors[key]}</p>}
           </div>
-          <button type="button" className="button button-outline" disabled={busy} onClick={() => void restore(item)}>
+          <div className="trash-actions"><button type="button" className="button button-outline" disabled={busy} onClick={() => void restore(item)}>
             <ArchiveRestore size={17} aria-hidden="true" />{busy ? 'Восстанавливаем…' : 'Восстановить'}
           </button>
+          <button type="button" className="button button-outline" disabled={busy || pending.length > 0} onClick={event => {
+            event.currentTarget.focus()
+            setDeletion({ item, motion: event.detail > 0 })
+          }}>Удалить навсегда</button></div>
         </li>
       })}
     </ul> : <section className="work-panel work-empty">
@@ -73,7 +107,6 @@ function TrashList({ entries }: { entries: TrashEntry[] }) {
 export default function TrashPage() {
   const query = useApiData<TrashEntry[]>('/api/trash')
   return <main className="work-page records-page">
-    <div className="work-page-heading"><div><h1>Корзина</h1><p>Здесь можно восстановить удалённую заявку или площадку.</p></div></div>
-    <DataState query={query}>{entries => <TrashList entries={entries} />}</DataState>
+    <DataState query={query}>{entries => <TrashList entries={entries} reload={query.reload} />}</DataState>
   </main>
 }

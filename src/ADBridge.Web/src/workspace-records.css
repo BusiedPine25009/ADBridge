@@ -285,5 +285,14 @@
 
 @media (max-width: 520px) {
   .trash-row { grid-template-columns: auto minmax(0, 1fr); }
-  .trash-row .button { grid-column: 2; justify-self: start; }
+  .trash-actions { grid-column: 2; }
+}
+
+.trash-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.trash-impact { margin-bottom: 16px; }
+.trash-impact ul { margin: 0; padding-left: 18px; }
+.trash-impact li + li { margin-top: 7px; }
+
+@media (min-width: 1060px) {
+  .open-request-filters { grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr)) auto; }
 }

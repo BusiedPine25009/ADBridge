@@ -5,3 +5,4 @@ obj/
 **/*.db-shm
 
 data/photos
+data/phone-outbox

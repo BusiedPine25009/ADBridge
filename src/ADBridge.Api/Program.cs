@@ -1,4 +1,7 @@
 using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ADBridge.Api.Contracts;
 using ADBridge.Api.Data;
 using ADBridge.Api.Development;
@@ -50,6 +53,22 @@ builder.Services
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>()
     .AddSignInManager();
+builder.Services.RemoveAll<IUserValidator<AppUser>>();
+builder.Services.AddScoped<IUserValidator<AppUser>, PhoneAwareUserValidator>();
+builder.Services.AddSingleton<PhoneVerification>();
+builder.Services.AddHttpClient("phone-sms", client => client.Timeout = TimeSpan.FromSeconds(8))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+    options.OnRejected = async (context, ct) => await context.HttpContext.Response.WriteAsJsonAsync(
+        new { message = "Слишком много попыток. Повторите позже." }, ct);
+    options.AddPolicy("phone", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "local", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30, Window = TimeSpan.FromMinutes(15), QueueLimit = 0
+        }));
+});
 
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
     .AddIdentityCookies();
@@ -132,6 +151,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapGet("/api/health", () => Results.Ok(new
 {
@@ -158,6 +178,7 @@ app.MapGet("/api/auth/me", async (HttpContext context, UserManager<AppUser> user
 });
 
 var auth = app.MapGroup("/api/auth").AddEndpointFilter(ValidateCsrfAsync);
+auth.MapPhone();
 auth.MapPost("/register", async (RegisterRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn) =>
 {
     var name = request.Name?.Trim() ?? string.Empty;
@@ -196,16 +217,14 @@ auth.MapPost("/register", async (RegisterRequest request, UserManager<AppUser> u
 auth.MapPost("/login", async (LoginRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn) =>
 {
     var email = request.Email?.Trim() ?? string.Empty;
-    var result = await signIn.PasswordSignInAsync(email, request.Password ?? string.Empty, isPersistent: true, lockoutOnFailure: true);
-    if (!result.Succeeded)
+    var user = await users.FindByEmailAsync(email);
+    if (user is null || !(await signIn.PasswordSignInAsync(user, request.Password ?? string.Empty,
+        isPersistent: true, lockoutOnFailure: true)).Succeeded)
     {
         return Results.Json(new { message = "Неверный email или пароль." }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
-    var user = await users.FindByEmailAsync(email);
-    return user is null
-        ? Results.Json(new { message = "Не удалось загрузить аккаунт." }, statusCode: StatusCodes.Status401Unauthorized)
-        : Results.Ok(new CurrentUserResponse(true, await ToResponseAsync(user, users)));
+    return Results.Ok(new CurrentUserResponse(true, await ToResponseAsync(user, users)));
 });
 
 auth.MapPost("/logout", async (SignInManager<AppUser> signIn) =>
@@ -236,6 +255,7 @@ static Dictionary<string, string[]> ToErrors(IEnumerable<IdentityError> errors)
 
 static async ValueTask<object?> ValidateCsrfAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
 {
+    if (HttpMethods.IsGet(context.HttpContext.Request.Method)) return await next(context);
     var antiforgery = context.HttpContext.RequestServices.GetRequiredService<IAntiforgery>();
     try
     {
