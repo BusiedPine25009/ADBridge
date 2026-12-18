@@ -14,6 +14,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
 
     public DbSet<DealMessage> DealMessages => Set<DealMessage>();
     public DbSet<DealSubmission> DealSubmissions => Set<DealSubmission>();
+    public DbSet<DealSubmissionPhoto> DealSubmissionPhotos => Set<DealSubmissionPhoto>();
     public DbSet<DealReview> DealReviews => Set<DealReview>();
     public DbSet<PortfolioEntry> PortfolioEntries => Set<PortfolioEntry>();
     public DbSet<SharedPhoto> SharedPhotos => Set<SharedPhoto>();
@@ -103,6 +104,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
             entity.HasOne(item => item.Deal).WithMany().HasForeignKey(item => item.DealId);
             entity.HasOne(item => item.Photo).WithOne().HasForeignKey<DealSubmission>(item => item.PhotoId);
             entity.HasIndex(item => item.DealId).IsUnique().HasFilter("Decision IS NULL");
+        });
+        builder.Entity<DealSubmissionPhoto>(entity =>
+        {
+            entity.HasKey(item => item.PhotoId);
+            entity.HasOne(item => item.Photo).WithOne().HasForeignKey<DealSubmissionPhoto>(item => item.PhotoId);
+            entity.HasOne(item => item.Submission).WithMany(item => item.ExtraPhotos).HasForeignKey(item => item.SubmissionId);
+            entity.HasIndex(item => new { item.SubmissionId, item.Position }).IsUnique();
         });
         builder.Entity<DealReview>(entity =>
         {

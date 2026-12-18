@@ -82,10 +82,7 @@ internal static class SocialEndpoints
             posts.AddRange(await requests.Select(item => new SubscriptionPost(item.Id, "request", item.OwnerId,
                 item.Title, item.Description, item.City, item.Format, item.BudgetKzt, item.PublishedAtUtc!.Value)).ToListAsync(ct));
         }
-        var search = q?.Trim();
-        return Results.Ok(posts.Where(item => string.IsNullOrEmpty(search) ||
-                item.Title.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                item.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) == true)
+        return Results.Ok(posts.Where(item => SearchText.Matches(q, item.Title, item.Description))
             .OrderByDescending(item => item.CreatedAtUtc).ThenBy(item => item.Id).Take(50)
             .Select(item => item with { CreatedAtUtc = DateTime.SpecifyKind(item.CreatedAtUtc, DateTimeKind.Utc) }));
     }

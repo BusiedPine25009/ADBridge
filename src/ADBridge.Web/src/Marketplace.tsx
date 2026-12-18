@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, Bell, Plus, UsersRound } from 'lucide-react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { apiRequest } from './api'
-import { DataState, formatMoney, formatPeriod, useApiData } from './WorkspaceRecords'
+import { DataState, formatMoney, formatPeriod, useApiData, useSearchData } from './WorkspaceRecords'
+import { normalizeSearch, SearchField, useUrlFilters } from './SearchFilters'
 import type { AdRequest, Catalog } from './WorkspaceRecords'
 import Avatar from './Avatar'
 import { ReportButton } from './Reports'
@@ -32,34 +33,24 @@ function RequestTerms({ item }: { item: OpenRequest }) {
 }
 
 export function OpenRequestsPage() {
-  const [params, setParams] = useSearchParams()
-  const query = useApiData<OpenRequest[]>('/api/open-requests?' + params)
+  const { params, setFilter, reset } = useUrlFilters()
+  const query = useSearchData<OpenRequest[]>('/api/open-requests', params, 'q,city')
   const formats = useApiData<Record<string, string>>('/api/placement-formats')
   return <main className="work-page records-page">
     <div className="work-page-heading"><h1>Все заявки</h1></div>
     <DataState query={formats}>{labels => <>
-      <form className="work-panel catalog-tools catalog-filters open-request-filters record-fields" key={params.toString()}
-        onSubmit={event => {
-          event.preventDefault()
-          const values = new FormData(event.currentTarget)
-          const search = new URLSearchParams()
-          for (const name of ['q', 'city', 'format', 'sort']) {
-            const value = String(values.get(name) ?? '').trim()
-            if (value) search.set(name, value)
-          }
-          setParams(search)
-        }}>
-        <label>Название<input name="q" defaultValue={params.get('q') ?? ''} maxLength={120} /></label>
-        <label>Город<input name="city" defaultValue={params.get('city') ?? ''} maxLength={100} /></label>
-        <label>Формат<select name="format" defaultValue={params.get('format') ?? ''}>
+      <form className="work-panel catalog-tools catalog-filters open-request-filters record-fields" onSubmit={event => event.preventDefault()}>
+        <SearchField label="Название" name="q" value={params.get('q') ?? ''} onChange={value => setFilter('q', value)} />
+        <SearchField label="Город" name="city" value={params.get('city') ?? ''} onChange={value => setFilter('city', value)} maxLength={100} />
+        <label>Формат<select name="format" value={params.get('format') ?? ''} onChange={event => setFilter('format', event.target.value)}>
           <option value="">Все форматы</option>
           {Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
-        <label>Сортировка<select name="sort" defaultValue={params.get('sort') ?? 'newest'}>
+        <label>Сортировка<select name="sort" value={params.get('sort') ?? 'newest'} onChange={event => setFilter('sort', event.target.value === 'newest' ? '' : event.target.value)}>
           <option value="newest">Сначала новые</option>
           <option value="oldest">Сначала старые</option>
         </select></label>
-        <div className="filter-actions"><button className="button button-dark">Найти</button></div>
+        <div className="filter-actions"><button type="button" className="button button-outline" disabled={!params.size} onClick={() => reset()}>Сбросить</button></div>
       </form>
       <DataState query={query}>{items => items.length > 0 ? <div className="record-grid">
         {items.map(item => <article className="record-card work-interactive-card" key={item.id}>
@@ -88,7 +79,7 @@ export function OpenRequestPage() {
         <RequestTerms item={item} />
         {item.description && <p className="record-description">{item.description}</p>}
         {item.isMine ? <Link className="work-text-link" to={'/requests/' + item.id}>Управлять публикацией</Link>
-          : <div className="record-actions"><button className="button button-red" aria-expanded={responding}
+          : <div className="record-actions record-actions-aligned"><button className="button button-red" aria-expanded={responding}
             onClick={() => setResponding(open => !open)}>Откликнуться</button>
             <ReportButton kind="request" id={item.id} /></div>}
         {!item.isMine && responding && <ResponseEditor item={item} key={item.id} />}
@@ -124,7 +115,7 @@ export function SubscriptionsPage() {
   const [filters, setFilters] = useState({ query: '', kind: '', format: '' })
   const [requestId, setRequestId] = useState('')
   const search = new URLSearchParams({ author: authorId, q: filters.query, type: filters.kind, format: filters.format })
-  const feed = useApiData<FeedPost[]>('/api/subscriptions/feed?' + search)
+  const feed = useSearchData<FeedPost[]>('/api/subscriptions/feed', search)
   const ranked = useApiData<{ items: (Available & { explanation: string; clarify: string[]; availability: Availability })[] }>(
     requestId ? '/api/subscriptions/placements/' + requestId + '/recommendations' : null,
   )
@@ -136,7 +127,7 @@ export function SubscriptionsPage() {
   return <main className="work-page profile-page subscriptions-page">
     <div className="work-page-heading"><h1>Подписки</h1></div>
     <DataState query={people}>{authors => {
-      const visible = authors.filter(author => author.name.toLocaleLowerCase('ru').includes(authorSearch.trim().toLocaleLowerCase('ru')))
+      const visible = authors.filter(author => normalizeSearch(author.name).includes(normalizeSearch(authorSearch)))
       return <div className="subscription-authors" role="group" aria-label="Авторы подписок">
         <button type="button" className="subscription-author" aria-pressed={!authorId} onClick={() => setAuthorId('')}>
           <span className="work-avatar" aria-hidden="true"><UsersRound size={18} /></span><span>Все</span>
@@ -152,10 +143,8 @@ export function SubscriptionsPage() {
       </div>
     }}</DataState>
     <section className="work-panel subscription-controls record-fields" aria-label="Поиск и фильтры">
-      <label>Поиск автора<input value={authorSearch} maxLength={120}
-        onChange={event => setAuthorSearch(event.target.value)} /></label>
-      <label>Поиск публикаций<input value={filters.query} maxLength={120}
-        onChange={event => setFilters({ ...filters, query: event.target.value })} /></label>
+      <SearchField label="Поиск автора" name="authorSearch" value={authorSearch} onChange={setAuthorSearch} />
+      <SearchField label="Поиск публикаций" name="q" value={filters.query} onChange={value => setFilters(previous => ({ ...previous, query: value }))} />
       <div className="record-field"><label htmlFor="subscription-kind">Тип</label><select id="subscription-kind" value={filters.kind} onChange={event => setFilters({ ...filters, kind: event.target.value })}>
         <option value="">Все публикации</option><option value="request">Заявки</option><option value="placement">Свободные площадки</option>
       </select></div>
@@ -164,6 +153,8 @@ export function SubscriptionsPage() {
         {formats.state.status === 'ready' && Object.entries(formats.state.data).map(([key, label]) =>
           <option key={key} value={key}>{label}</option>)}
       </select></div>
+      <div className="filter-actions"><button type="button" className="button button-outline" disabled={!authorId && !authorSearch && !filters.query && !filters.kind && !filters.format}
+        onClick={() => { setAuthorId(''); setAuthorSearch(''); setFilters({ query: '', kind: '', format: '' }) }}>Сбросить</button></div>
     </section>
     <section className="profile-section">
       <div className="profile-section-heading"><h2>{selectedAuthor ? 'Публикации · ' + selectedAuthor.name : 'Все публикации'}</h2>
@@ -235,6 +226,7 @@ export function FollowButton({ id, following, changed }: { id: string; following
 const noticeLabels: Record<string, string> = {
   'report-decided': 'По жалобе принято решение', 'placement-moderated': 'Площадка скрыта модератором', 'request-moderated': 'Заявка скрыта модератором',
   'request-published': 'Новая заявка из подписок', 'deal-cancelled': 'Сделка отменена', 'placement-free': 'Площадка из подписок свободна',
+  'deal-submitted': 'Результат отправлен на проверку', 'deal-revision': 'Работа возвращена на доработку', 'deal-completed': 'Сделка успешно завершена',
   offer: 'Новое предложение', response: 'Новый отклик', accepted: 'Предложение принято',
   declined: 'Предложение отклонено', withdrawn: 'Предложение отозвано', message: 'Новое сообщение в чате',
 }
@@ -248,6 +240,9 @@ function noticePath(item: Notice) {
     case 'placement-free': return '/catalog/' + item.targetId
     case 'message': return '/chats/' + item.targetId
     case 'deal-cancelled':
+    case 'deal-submitted':
+    case 'deal-revision':
+    case 'deal-completed':
     case 'accepted': return '/deals/' + item.targetId
     case 'declined': return '/offers?direction=outgoing#offer-' + item.targetId
     default: return '/offers#offer-' + item.targetId

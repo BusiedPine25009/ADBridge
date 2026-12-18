@@ -38,8 +38,8 @@ internal static class AdminEndpoints
             restricted = await db.Users.CountAsync(item => item.RestrictionReason != null &&
                 (item.RestrictedUntilUtc == null || item.RestrictedUntilUtc > now), ct),
             reports = await db.ModerationReports.CountAsync(item => item.Status == "new" || item.Status == "review", ct),
-            placements = await db.Placements.CountAsync(item => item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null, ct),
-            requests = await db.AdRequests.CountAsync(item => item.PublishedAtUtc != null && !item.IsCancelled && !item.IsArchived && item.DeletedAtUtc == null, ct),
+            placements = await db.Placements.CountAsync(item => item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null && item.ModerationReason == null, ct),
+            requests = await db.AdRequests.CountAsync(item => item.PublishedAtUtc != null && !item.IsCancelled && !item.IsArchived && item.DeletedAtUtc == null && item.ModerationReason == null, ct),
             deals = await db.PlacementDeals.CountAsync(item => item.CompletedAtUtc == null && item.CancelledAtUtc == null, ct),
             actions = await db.ModerationActions.CountAsync(ct)
         });
@@ -85,7 +85,7 @@ internal static class AdminEndpoints
                 item.Status, item.CreatedAtUtc, item.Resolution, item.ModeratorId, item.UpdatedAtUtc
             }).ToListAsync(ct);
         return Page(items.Where(item => Has(q, item.Id.ToString(), item.Reporter, item.TargetTitle, item.TargetId) &&
-            Matches(status, item.Status)), page);
+            (status == "open" ? item.Status is "new" or "review" : Matches(status, item.Status))), page);
     }
 
     private static IQueryable<Publication> PlacementQuery(AppDbContext db, string? owner = null) => db.Placements.AsNoTracking().Where(item => owner == null || item.OwnerId == owner)
@@ -245,8 +245,7 @@ internal static class AdminEndpoints
 
     private static string? Reason(string? value) => value?.Trim() is { Length: > 0 and <= 600 } text ? text : null;
     private static bool Matches(string? filter, string? value) => string.IsNullOrEmpty(filter) || filter == value;
-    private static bool Has(string? q, params string?[] fields) => string.IsNullOrWhiteSpace(q) ||
-        fields.Any(field => field?.Contains(q.Trim(), StringComparison.OrdinalIgnoreCase) == true);
+    private static bool Has(string? q, params string?[] fields) => SearchText.Matches(q, fields);
     private static IResult Page<T>(IEnumerable<T> values, int? page)
     {
         var all = values.ToArray();

@@ -34,11 +34,15 @@ function TermsDetails({ item }: { item: Terms }) {
       <div><dt>Период</dt><dd>{formatPeriod(item.startDate, item.endDate)}</dd></div>
     </dl>
     {item.comment && <p className="record-description">{item.comment}</p>}
-    <div className="record-actions">
-      {item.placementId && <Link className="work-text-link" to={'/catalog/' + item.placementId}>К площадке <ArrowUpRight size={15} aria-hidden="true" /></Link>}
-      {item.requestId && <Link className="work-text-link" to={'/requests/' + item.requestId}>К заявке <ArrowUpRight size={15} aria-hidden="true" /></Link>}
-    </div>
   </>
+}
+
+function TermsLinks({ item }: { item: Terms }) {
+  if (!item.placementId && !item.requestId) return null
+  return <div className="record-actions trading-card-links">
+    {item.placementId && <Link className="work-text-link" to={'/catalog/' + item.placementId}>К площадке <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+    {item.requestId && <Link className="work-text-link" to={'/requests/' + item.requestId}>К заявке <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+  </div>
 }
 
 function OfferCard({ item }: { item: Offer }) {
@@ -78,13 +82,16 @@ function OfferCard({ item }: { item: Offer }) {
     <h2>{item.placementTitle}</h2>
     <TermsDetails item={item} />
     {error && <p className="form-error" role="alert">{error}</p>}
-    {status === 'pending' && <div className="record-actions">
-      {item.incoming ? <>
-        <button className="button button-red" type="button" disabled={busy} onClick={event => void decide('accept', event.detail > 0, event.currentTarget)}>Принять</button>
-        <button className="button button-outline" type="button" disabled={busy} onClick={event => void decide('decline', event.detail > 0, event.currentTarget)}>Отклонить</button>
-      </> : <button className="button button-outline" type="button" disabled={busy} onClick={event => void decide('withdraw', event.detail > 0, event.currentTarget)}>Отозвать</button>}
-    </div>}
-    {status === 'accepted' && <Link className="work-text-link" to={'/deals/' + item.id}>Открыть сделку <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+    <div className="trading-card-footer">
+      <TermsLinks item={item} />
+      {status === 'pending' && <div className="record-actions">
+        {item.incoming ? <>
+          <button className="button button-red" type="button" disabled={busy} onClick={event => void decide('accept', event.detail > 0, event.currentTarget)}>Принять</button>
+          <button className="button button-outline" type="button" disabled={busy} onClick={event => void decide('decline', event.detail > 0, event.currentTarget)}>Отклонить</button>
+        </> : <button className="button button-outline" type="button" disabled={busy} onClick={event => void decide('withdraw', event.detail > 0, event.currentTarget)}>Отозвать</button>}
+      </div>}
+      {status === 'accepted' && <Link className="button button-outline" to={'/deals/' + item.id}>Открыть сделку <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+    </div>
   </article>
 }
 
@@ -141,12 +148,17 @@ export function DealsPage() {
         {items.length === 0 ? <p className="record-message">В этом разделе пока нет сделок.</p>
           : <div className="record-grid">{items.map(item => <article className="record-card trading-card" key={item.id} id={'deal-' + item.id}>
             <div className="deal-list-status">
-              <span className="work-status-pill">{item.cancelled ? 'Отменена' : item.completed ? 'Завершена' : item.awaitingReview ? 'Результат на проверке' : 'В работе'}</span>
+              <span className={'work-status-pill' + (item.completed ? ' work-status-active' : item.awaitingReview ? ' deal-status-review' : '')}>
+                {item.cancelled ? 'Отменена' : item.completed ? 'Завершена' : item.awaitingReview ? 'На проверке' : 'В работе'}
+              </span>
               {item.unread > 0 && <span className="deal-unread">Непрочитанных · {item.unread}</span>}
             </div>
             <h3>{item.placementTitle}</h3>
             <TermsDetails item={item} />
-            <Link className="button button-outline" to={'/deals/' + item.id}>Открыть сделку <ArrowUpRight size={15} aria-hidden="true" /></Link>
+            <div className="trading-card-footer">
+              <TermsLinks item={item} />
+              <Link className="button button-outline" to={'/deals/' + item.id}>Открыть сделку <ArrowUpRight size={15} aria-hidden="true" /></Link>
+            </div>
           </article>)}</div>}
       </section>)}</div>
     }}</DataState>

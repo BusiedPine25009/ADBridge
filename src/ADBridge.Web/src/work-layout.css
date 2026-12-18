@@ -8,7 +8,7 @@
 }
 
 .work-layout :focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
-.work-layout .button { border-radius: 8px; min-height: 42px; font-size: 0.8125rem; line-height: 1.35; }
+.work-layout .button { border: 1px solid transparent; border-radius: 8px; min-height: 42px; font-size: 0.8125rem; line-height: 1.35; }
 .work-layout .button-red:hover { background: var(--action-hover); }
 .work-layout .button-outline { border-color: var(--control-line); }
 .work-layout .button-outline:hover { background: var(--surface-subtle); }

@@ -67,7 +67,6 @@ export function BlockButton({ id, blocked, changed }: { id: string; blocked: boo
   const [confirm, setConfirm] = useState(false)
   const action = useWriteAction()
   return <div className="report-action">
-    {blocked && <p className="record-message">Вы заблокировали пользователя. История сделок доступна.</p>}
     {!confirm ? <button type="button" className="button button-outline" onClick={() => setConfirm(true)}>
       {blocked ? 'Разблокировать пользователя' : 'Заблокировать пользователя'}
     </button> : <div className="work-panel block-confirm">
@@ -81,6 +80,7 @@ export function BlockButton({ id, blocked, changed }: { id: string; blocked: boo
         <button className="button button-outline" disabled={action.busy} onClick={() => setConfirm(false)}>Отмена</button>
       </div>
     </div>}
+    {blocked && <p className="record-message">Вы заблокировали пользователя. История сделок доступна.</p>}
     {action.error && <p className="form-error" role="alert">{action.error}</p>}
   </div>
 }

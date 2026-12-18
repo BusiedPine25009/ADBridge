@@ -47,7 +47,7 @@ export default function ChatsPage() {
                 <Link className="work-text-link" to={'/deals/' + active.recentDealId}>{active.placementTitle} <ArrowUpRight size={15} aria-hidden="true" /></Link>
               </div>
             </header>
-            <DealChat endpoint={'/api/deals/' + active.id} key={active.id} />
+            <DealChat chatId={active.id} key={active.id} />
           </> : <div className="work-empty">
             <MessageCircle size={24} aria-hidden="true" />
             <p>{id ? 'Переписка недоступна.' : 'Выберите диалог'}</p>

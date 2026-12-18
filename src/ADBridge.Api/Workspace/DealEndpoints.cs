@@ -10,6 +10,7 @@ internal static class DealEndpoints
     {
         group.MapGet("/deals/{id:guid}", GetDeal);
         group.MapGet("/chats", ListChats);
+        group.MapGet("/chats/{id:guid}/work", ChatWork);
         group.MapGet("/chat-files/{id:guid}", ChatFiles.Download);
         group.MapGet("/deals/{id:guid}/messages", ListMessages);
     }
@@ -19,7 +20,7 @@ internal static class DealEndpoints
         group.MapPost("/deals/{id:guid}/messages", SendMessage).WithMetadata(ChatFiles.RequestLimit);
         group.MapPut("/deals/{id:guid}/read", MarkRead);
         group.MapPost("/deals/{id:guid}/cancel", Cancel);
-        group.MapPost("/deals/{id:guid}/submissions", Submit).WithMetadata(SharedPhotoEndpoints.RequestLimit);
+        group.MapPost("/deals/{id:guid}/submissions", Submit).WithMetadata(SharedPhotoEndpoints.DealRequestLimit);
         group.MapPut("/deals/{id:guid}/submissions/{submissionId:guid}/decision", Decide);
         group.MapPost("/deals/{id:guid}/review", Review);
     }
@@ -77,7 +78,7 @@ internal static class DealEndpoints
         var partner = await db.Users.Where(item => item.Id == partnerId)
             .Select(item => new { item.Id, item.Name }).SingleOrDefaultAsync(ct);
         var submissions = await db.DealSubmissions.AsNoTracking().Where(item => item.DealId == id)
-            .OrderBy(item => item.SubmittedAtUtc).ThenBy(item => item.Id).ToListAsync(ct);
+            .Include(item => item.ExtraPhotos).OrderBy(item => item.SubmittedAtUtc).ThenBy(item => item.Id).ToListAsync(ct);
         var review = await db.DealReviews.AsNoTracking()
             .Where(item => item.DealId == id && item.AuthorId == current)
             .Select(item => new { item.Rating, item.Text }).SingleOrDefaultAsync(ct);
@@ -93,14 +94,43 @@ internal static class DealEndpoints
             cancelledAt = deal.CancelledAtUtc is { } cancelledAt ? Utc(cancelledAt) : (DateTime?)null,
             deal.CancellationReason, cancelledByMe = deal.CancelledById == current,
             placementDeleted, requestDeleted,
-            submissions = submissions.Select(item => new
-            {
-                item.Id, item.PhotoId, item.Link, item.Comment, item.Decision, item.Feedback,
-                submittedAt = Utc(item.SubmittedAtUtc),
-                decidedAt = item.DecidedAtUtc is { } decided ? Utc(decided) : (DateTime?)null
-            }),
+            submissions = submissions.Select(SubmissionView),
             review
         });
+    }
+
+    private static object SubmissionView(DealSubmission item) => new
+    {
+        item.Id, item.PhotoId, item.Link, item.Comment, item.Decision, item.Feedback,
+        photoIds = (item.PhotoId is { } photo ? new[] { photo } : Array.Empty<Guid>())
+            .Concat(item.ExtraPhotos.OrderBy(extra => extra.Position).Select(extra => extra.PhotoId)).ToArray(),
+        submittedAt = Utc(item.SubmittedAtUtc),
+        decidedAt = item.DecidedAtUtc is { } decided ? Utc(decided) : (DateTime?)null
+    };
+
+    private static async Task<IResult> ChatWork(Guid id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var current = UserId(user);
+        var partner = await Partner(db, id, current, ct);
+        if (partner is null) return Missing();
+        var pair = Pair(db, current, partner).AsNoTracking();
+        var deals = await pair.OrderByDescending(item => item.AcceptedAtUtc).ThenBy(item => item.Id)
+            .Select(item => new
+            {
+                item.Id, item.PlacementTitle, item.StartDate, item.EndDate,
+                Incoming = item.Offer.PublisherId == current,
+                Completed = item.CompletedAtUtc != null, Cancelled = item.CancelledAtUtc != null
+            }).ToListAsync(ct);
+        var submissions = (await db.DealSubmissions.AsNoTracking().Where(item => pair.Any(deal => deal.Id == item.DealId))
+            .Include(item => item.ExtraPhotos).OrderBy(item => item.SubmittedAtUtc).ThenBy(item => item.Id).ToListAsync(ct))
+            .ToLookup(item => item.DealId);
+        return Results.Ok(deals.Select(deal => new
+        {
+            deal.Id, deal.PlacementTitle, deal.StartDate, deal.EndDate, deal.Incoming, deal.Completed, deal.Cancelled,
+            canSubmit = deal.Incoming && !deal.Completed && !deal.Cancelled && !submissions[deal.Id].Any(item => item.Decision == null),
+            canDecide = !deal.Incoming && !deal.Completed && !deal.Cancelled,
+            submissions = submissions[deal.Id].Select(SubmissionView)
+        }));
     }
 
     private static async Task<IResult> ListChats(AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
@@ -156,6 +186,7 @@ internal static class DealEndpoints
             .Take(pageSize + 1).Select(item => new
             {
                 item.Id, item.DealId, item.IsSystem, item.Text, item.SentAtUtc, Name = item.Sender.Name, Mine = item.SenderId == current,
+                DealTitle = item.IsSystem ? deals.Where(deal => deal.Id == item.DealId).Select(deal => deal.PlacementTitle).FirstOrDefault() : null,
                 Attachments = item.Attachments.OrderBy(file => file.Position)
                     .Select(file => new { file.Id, file.Name, file.ContentType }).ToList()
             }).ToListAsync(ct);
@@ -163,7 +194,7 @@ internal static class DealEndpoints
         {
             hasMore = page.Count > pageSize,
             items = page.Take(pageSize).OrderBy(item => item.Id)
-                .Select(item => new { item.Id, item.DealId, item.IsSystem, item.Text, item.Name, item.Mine, item.Attachments, sentAt = Utc(item.SentAtUtc) })
+                .Select(item => new { item.Id, item.DealId, item.DealTitle, item.IsSystem, item.Text, item.Name, item.Mine, item.Attachments, sentAt = Utc(item.SentAtUtc) })
         });
     }
 
@@ -263,8 +294,17 @@ internal static class DealEndpoints
         var publisherDeals = ForMember(db, id, current).Where(item => item.Offer.PublisherId == current);
         if (!await publisherDeals.AnyAsync(ct)) return Missing();
         var form = await SharedPhotoEndpoints.ReadForm(request, ct);
-        if (form is null || !SharedPhotoEndpoints.TryReadPhoto(form, out var file, out var contentType))
-            return SharedPhotoEndpoints.InvalidPhoto();
+        if (form is null) return Bad("Не удалось прочитать результат.");
+        var files = form.Files.GetFiles("photo");
+        if (files.Count != form.Files.Count || files.Count > PhotoStorage.MaxPhotos)
+            return Bad("Прикрепите до пяти фотографий.");
+        var photos = new List<(IFormFile File, string ContentType)>();
+        foreach (var file in files)
+        {
+            var type = PhotoStorage.ReadContentType(file);
+            if (type is null) return Bad("Выберите фотографии JPG, PNG или WebP до 5 МБ и до 36 Мп.");
+            photos.Add((file, type));
+        }
         var link = Clean(form["link"].ToString());
         var comment = Clean(form["comment"].ToString());
         if (!Guid.TryParse(form["submissionId"].ToString(), out var submissionId) || submissionId == Guid.Empty)
@@ -272,11 +312,11 @@ internal static class DealEndpoints
         if (link is not null && (link.Length > 2000 || !Uri.TryCreate(link, UriKind.Absolute, out var parsed) ||
             parsed.Scheme is not ("http" or "https") || string.IsNullOrEmpty(parsed.Host)))
             return Bad("Введите ссылку, которая начинается с http:// или https://.");
-        if (file is null && link is null) return Bad("Добавьте фотографию или ссылку.");
+        if (photos.Count == 0 && link is null) return Bad("Добавьте фотографию или ссылку.");
         if (comment?.Length > 1000) return Bad("Комментарий должен содержать до 1000 символов.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var deal = await publisherDeals.SingleOrDefaultAsync(ct);
+        var deal = await publisherDeals.Include(item => item.Offer).SingleOrDefaultAsync(ct);
         if (deal is null) return Missing();
         var existing = await db.DealSubmissions.AsNoTracking().SingleOrDefaultAsync(item => item.Id == submissionId, ct);
         if (existing is not null) return existing.DealId == id ? Results.NoContent() : Conflict("Отправка уже существует.");
@@ -285,11 +325,19 @@ internal static class DealEndpoints
         if (await db.DealSubmissions.AnyAsync(item => item.DealId == id && item.Decision == null, ct))
             return Conflict("Результат уже ожидает проверки.");
 
-        await SharedPhotoEndpoints.SaveAsync(db, storage, file, contentType, photo =>
-            db.DealSubmissions.Add(new DealSubmission
+        var now = DateTime.UtcNow;
+        await SharedPhotoEndpoints.SaveManyAsync(db, storage, photos, saved =>
+        {
+            var submission = new DealSubmission
             {
-                Id = submissionId, DealId = id, Photo = photo, Link = link, Comment = comment, SubmittedAtUtc = DateTime.UtcNow
-            }), transaction, ct);
+                Id = submissionId, DealId = id, Photo = saved.FirstOrDefault(), Link = link, Comment = comment, SubmittedAtUtc = now
+            };
+            for (var position = 1; position < saved.Count; position++)
+                submission.ExtraPhotos.Add(new DealSubmissionPhoto { Photo = saved[position], Position = position });
+            db.DealSubmissions.Add(submission);
+            AddSystemMessage(db, id, current, "Исполнитель отправил результат на проверку.", now);
+            SocialEndpoints.Notify(db, deal.Offer.AdvertiserId, "deal-submitted", id, "submission:" + submissionId);
+        }, transaction, ct);
         return Results.NoContent();
     }
 
@@ -303,7 +351,8 @@ internal static class DealEndpoints
             return Bad("Для возврата на доработку укажите пояснение до 1000 символов.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var deal = await ForMember(db, id, current).SingleOrDefaultAsync(item => item.Offer.AdvertiserId == current, ct);
+        var deal = await ForMember(db, id, current).Include(item => item.Offer)
+            .SingleOrDefaultAsync(item => item.Offer.AdvertiserId == current, ct);
         if (deal is null) return Missing();
         var submission = await db.DealSubmissions.SingleOrDefaultAsync(item => item.DealId == id && item.Id == submissionId, ct);
         if (submission is null) return Missing();
@@ -311,10 +360,14 @@ internal static class DealEndpoints
         if (deal.CancelledAtUtc is not null) return Conflict("Сделка отменена.");
         if (submission.Decision is not null || deal.CompletedAtUtc is not null)
             return Conflict("По этой отправке уже принято решение.");
+        var now = DateTime.UtcNow;
         submission.Decision = input.Decision;
         submission.Feedback = feedback;
-        submission.DecidedAtUtc = DateTime.UtcNow;
-        if (input.Decision == "accepted") deal.CompletedAtUtc = submission.DecidedAtUtc;
+        submission.DecidedAtUtc = now;
+        var accepted = input.Decision == "accepted";
+        if (accepted) deal.CompletedAtUtc = now;
+        AddSystemMessage(db, id, current, accepted ? "Сделка успешно завершена." : "Рекламодатель вернул работу на доработку.", now);
+        SocialEndpoints.Notify(db, deal.Offer.PublisherId, accepted ? "deal-completed" : "deal-revision", id, "submission-decision:" + submissionId);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.NoContent();

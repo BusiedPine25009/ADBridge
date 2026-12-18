@@ -308,6 +308,25 @@ namespace ADBridge.Api.Migrations
                     b.ToTable("DealSubmissions");
                 });
 
+            modelBuilder.Entity("ADBridge.Api.Data.DealSubmissionPhoto", b =>
+                {
+                    b.Property<Guid>("PhotoId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("PhotoId");
+
+                    b.HasIndex("SubmissionId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("DealSubmissionPhotos");
+                });
+
             modelBuilder.Entity("ADBridge.Api.Data.ModerationAction", b =>
                 {
                     b.Property<long>("Id")
@@ -989,6 +1008,25 @@ namespace ADBridge.Api.Migrations
                     b.Navigation("Photo");
                 });
 
+            modelBuilder.Entity("ADBridge.Api.Data.DealSubmissionPhoto", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.SharedPhoto", "Photo")
+                        .WithOne()
+                        .HasForeignKey("ADBridge.Api.Data.DealSubmissionPhoto", "PhotoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ADBridge.Api.Data.DealSubmission", "Submission")
+                        .WithMany("ExtraPhotos")
+                        .HasForeignKey("SubmissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Photo");
+
+                    b.Navigation("Submission");
+                });
+
             modelBuilder.Entity("ADBridge.Api.Data.Placement", b =>
                 {
                     b.HasOne("ADBridge.Api.Data.AppUser", null)
@@ -1170,6 +1208,11 @@ namespace ADBridge.Api.Migrations
             modelBuilder.Entity("ADBridge.Api.Data.DealMessage", b =>
                 {
                     b.Navigation("Attachments");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.DealSubmission", b =>
+                {
+                    b.Navigation("ExtraPhotos");
                 });
 
             modelBuilder.Entity("ADBridge.Api.Data.Placement", b =>

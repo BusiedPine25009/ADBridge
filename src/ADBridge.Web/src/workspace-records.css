@@ -83,6 +83,8 @@
 .record-fields textarea { resize: vertical; }
 .record-fields :is(input, select, textarea):focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .filter-actions, .record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.record-actions-aligned { align-items: flex-start; }
+.record-actions-aligned > div { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; }
 
 .record-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .record-card { display: flex; flex-direction: column; gap: 11px; overflow-wrap: anywhere; }
@@ -196,7 +198,9 @@
 .trading-card:target { outline: 2px solid var(--red); }
 .trading-card .work-status-pill { align-self: flex-start; margin-bottom: .4rem; }
 .trading-card .record-values { margin-block: .75rem; }
-.trading-card .record-actions + .record-actions { margin-top: .35rem; }
+.trading-card-footer { display: grid; min-width: 0; gap: 11px; margin-top: auto; }
+.trading-card-footer .work-text-link { min-width: 0; overflow-wrap: anywhere; }
+.trading-card-footer svg { flex-shrink: 0; }
 .match-card .record-actions { align-items: center; }
 
 .record-field-error { color: var(--red); }
@@ -303,3 +307,12 @@
 @media (min-width: 1060px) {
   .open-request-filters { grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr)) auto; }
 }
+
+.search-field-input { position: relative; min-width: 0; }
+.record-fields .search-field-input input { padding-inline-end: 2.3em; }
+.search-field-input input::-webkit-search-cancel-button { display: none; }
+.search-clear { position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 2rem; height: 2rem; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.search-clear:hover { background: var(--surface-subtle); color: var(--ink); }
+.filter-actions button:disabled, .admin-filters button:disabled, .request-search button:disabled { opacity: .5; cursor: default; }
+.request-search { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; padding: 16px; margin-bottom: 16px; }
+.request-search .search-field { flex: 1 1 15rem; max-width: 32rem; }

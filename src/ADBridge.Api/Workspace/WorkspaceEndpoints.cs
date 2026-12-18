@@ -79,11 +79,9 @@ public static class WorkspaceEndpoints
             .DistinctBy(cityName => cityName.ToUpperInvariant())
             .OrderBy(cityName => cityName, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("ru"), true));
 
-        if (!string.IsNullOrWhiteSpace(q))
-        {
-            var titleKey = q.Trim().ToUpperInvariant();
-            visible = visible.Where(item => item.TitleKey.Contains(titleKey));
-        }
+        var titleSearch = SearchText.Normalize(q);
+        foreach (var word in titleSearch.ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            visible = visible.Where(item => item.TitleKey.Contains(word));
         if (!string.IsNullOrWhiteSpace(city))
         {
             var cityKey = city.Trim().ToUpperInvariant();
@@ -100,7 +98,7 @@ public static class WorkspaceEndpoints
                 item.IsPublished, item.WasPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId, item.ModerationReason,
                 item.Photos.OrderBy(photo => photo.Position).ThenBy(photo => photo.Id).Select(photo => photo.Id).Take(1).ToArray()))
             .ToListAsync(ct);
-        return Results.Ok(new { items, cities });
+        return Results.Ok(new { items = items.Where(item => SearchText.Matches(titleSearch, item.Title)), cities });
     }
 
     private static async Task<IResult> GetPlacement(Guid id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)

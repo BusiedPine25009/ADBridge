@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { ArrowLeft, ArrowUpRight, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Plus, SlidersHorizontal } from 'lucide-react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest } from './api'
 import { PhotoEditor, PhotoGallery, PlacementCover } from './RecordPhotos'
@@ -11,6 +11,7 @@ import { AnnouncePlacement, PublishRequest } from './Marketplace'
 import { ReportButton } from './Reports'
 import RecordConfirmDialog from './RecordConfirmDialog'
 import type { OutletTrashContext } from './trash'
+import { normalizeSearch, SearchField, useUrlFilters } from './SearchFilters'
 import './workspace-records.css'
 
 type BaseRecord = { id: string; title: string; photoIds: string[]; isArchived: boolean; moderationReason?: string | null }
@@ -51,11 +52,15 @@ export const formatMoney = (amount: number | null) => amount === null ? 'По д
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Не удалось выполнить запрос.'
 
-export function useApiData<T>(path: string | null, refreshMs = 0) {
+export function useApiData<T>(path: string | null, refreshMs = 0, searchFields = '') {
+  const previousPath = useRef<string | null>(null)
   const [version, setVersion] = useState(0)
   const [result, setResult] = useState<{ path: string; version: number; state: LoadState<T> }>()
   useEffect(() => {
     if (!path) return
+    const previous = previousPath.current
+    previousPath.current = path
+    const delay = searchDelay(previous, path, searchFields)
     const controller = new AbortController()
     async function refresh() {
       if (!path) return
@@ -76,12 +81,32 @@ export function useApiData<T>(path: string | null, refreshMs = 0) {
         else void update()
       }, refreshMs)
     }
-    void update()
+    if (delay) timer = window.setTimeout(() => { timer = undefined; void update() }, delay)
+    else void update()
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [path, version, refreshMs])
+  }, [path, version, refreshMs, searchFields])
   const state: LoadState<T> = result && result.path === path && (result.version === version || (refreshMs > 0 && result.state.status === 'ready'))
     ? result.state : { status: 'loading' }
   return { state, reload: () => setVersion(current => current + 1) }
+}
+
+function searchDelay(previous: string | null, path: string, fields: string) {
+  if (!previous || !fields || previous.split('?')[0] !== path.split('?')[0]) return 0
+  const before = new URLSearchParams(previous.split('?')[1])
+  const after = new URLSearchParams(path.split('?')[1])
+  const changed = fields.split(',').filter(field => before.get(field) !== after.get(field))
+  return changed.length > 0 && changed.every(field => after.get(field)) ? 300 : 0
+}
+
+export function useSearchData<T>(endpoint: string, params: URLSearchParams, fields = 'q') {
+  const normalized = new URLSearchParams(params)
+  for (const field of fields.split(',')) {
+    const value = normalizeSearch(normalized.get(field) ?? '')
+    if (value) normalized.set(field, value)
+    else normalized.delete(field)
+  }
+  normalized.sort()
+  return useApiData<T>(endpoint + (normalized.size ? '?' + normalized : ''), 0, fields)
 }
 
 export function DataState<T>({ query, children, loadingLabel = 'Загружаем данные…' }: {
@@ -117,13 +142,12 @@ function PlacementCard({ item, formats }: { item: Placement; formats: Formats })
 }
 
 export function CatalogPage() {
-  const [params, setParams] = useSearchParams()
+  const { params, setFilter, reset } = useUrlFilters()
   const mine = params.get('mine') === 'true'
   const drafts = mine && params.get('drafts') === 'true'
   const { state } = useLocation()
   const savedDraft = drafts && (state as { savedDraft?: string } | null)?.savedDraft
-  const filterKey = params.toString()
-  const query = useApiData<Catalog>('/api/placements' + (filterKey ? '?' + filterKey : ''))
+  const query = useSearchData<Catalog>('/api/placements', params)
   const formats = useApiData<Formats>('/api/placement-formats')
   const [knownCities, setKnownCities] = useState<{ mine: boolean; drafts: boolean; items: string[] }>()
   const cities = query.state.status === 'ready' ? query.state.data.cities
@@ -132,17 +156,12 @@ export function CatalogPage() {
     if (query.state.status === 'ready') setKnownCities({ mine, drafts, items: query.state.data.cities })
   }, [mine, drafts, query.state])
 
-  function submitFilters(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
+  const filtered = params.has('q') || params.has('city') || params.has('format')
+  function resetFilters() {
     const next = new URLSearchParams()
     if (mine) next.set('mine', 'true')
     if (drafts) next.set('drafts', 'true')
-    for (const key of ['q', 'city', 'format']) {
-      const value = String(form.get(key) ?? '').trim()
-      if (value) next.set(key, value)
-    }
-    setParams(next)
+    reset(next)
   }
 
   return <main className="work-page records-page">
@@ -160,27 +179,24 @@ export function CatalogPage() {
           <Link to={myPlacementsUrl} aria-current={!drafts ? 'page' : undefined}>Все мои площадки</Link>
           <Link to={draftsUrl} aria-current={drafts ? 'page' : undefined}>Черновики</Link>
         </nav>}
-        <form className="catalog-filters record-fields" onSubmit={submitFilters} key={filterKey}>
-          <label>Название<input name="q" defaultValue={params.get('q') ?? ''} maxLength={120} placeholder="Поиск по названию" /></label>
+        <form className="catalog-filters record-fields" onSubmit={event => event.preventDefault()}>
+          <SearchField label="Название" name="q" value={params.get('q') ?? ''} onChange={value => setFilter('q', value)} placeholder="Поиск по названию" />
           <div className="record-field">
             <label htmlFor="catalog-city">Город</label>
-            <select id="catalog-city" name="city" defaultValue={params.get('city') ?? ''}>
+            <select id="catalog-city" name="city" value={params.get('city') ?? ''} onChange={event => setFilter('city', event.target.value)}>
               <option value="">Все города</option>
               {[...new Set([params.get('city') ?? '', ...cities])].filter(Boolean).map(city => <option key={city}>{city}</option>)}
             </select>
           </div>
           <div className="record-field">
             <label htmlFor="catalog-format">Формат</label>
-            <select id="catalog-format" name="format" defaultValue={params.get('format') ?? ''}>
+            <select id="catalog-format" name="format" value={params.get('format') ?? ''} onChange={event => setFilter('format', event.target.value)}>
               <option value="">Все форматы</option>
               {Object.entries(items).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </div>
           <div className="filter-actions">
-            <button className="button button-dark"><Search size={16} aria-hidden="true" />Найти</button>
-            {(params.has('q') || params.has('city') || params.has('format')) && (
-              <Link className="filter-reset" to={drafts ? draftsUrl : mine ? myPlacementsUrl : '/catalog'}>Сбросить</Link>
-            )}
+            <button type="button" className="button button-outline" disabled={!filtered} onClick={resetFilters}>Сбросить</button>
           </div>
         </form>
       </div>
@@ -230,25 +246,34 @@ export function RequestList({ items, title, action }: {
 
 export function RequestsPage() {
   const query = useApiData<AdRequest[]>('/api/ad-requests')
+  const [search, setSearch] = useState('')
   return <main className="work-page">
     <div className="work-page-heading">
       <div><h1>Мои заявки</h1><p>Ваши рекламные заявки, бюджеты и сроки размещения.</p></div>
       <Link className="button button-red" to="/requests/new"><Plus size={17} aria-hidden="true" />Создать заявку</Link>
     </div>
-    <DataState query={query}>{items => <RequestList items={items} title="Список заявок" />}</DataState>
+    <div className="work-panel request-search record-fields">
+      <SearchField label="Название" name="q" value={search} onChange={setSearch} placeholder="Поиск по названию" />
+      <button type="button" className="button button-outline" disabled={!search} onClick={() => setSearch('')}>Сбросить</button>
+    </div>
+    <DataState query={query}>{items => {
+      const visible = items.filter(item => normalizeSearch(item.title).includes(normalizeSearch(search)))
+      return items.length && !visible.length ? <p className="record-message" role="status">Заявки по этому запросу не найдены.</p>
+        : <RequestList items={visible} title="Список заявок" />
+    }}</DataState>
   </main>
 }
 
 function PlacementOfferAction({ placementId }: { placementId: string }) {
   const [motion, setMotion] = useState<boolean>()
-  return <div className="record-actions">
+  return <>
     <button type="button" className="button button-red" aria-haspopup="dialog" onClick={event => {
       event.currentTarget.focus()
       setMotion(event.detail > 0)
     }}>Предложить размещение</button>
     {motion !== undefined && <PlacementOfferDialog placementId={placementId} motion={motion}
       onDismiss={() => setMotion(undefined)} />}
-  </div>
+  </>
 }
 
 function PlacementOfferDialog({ placementId, motion, onDismiss }: {
@@ -401,7 +426,7 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
             : <PhotoGallery ids={item.photoIds} />}
           {action.error && !confirmation && <p className="form-error" role="alert">{action.error}</p>}
           {isPlacement && item.isPublished && !item.isArchived && !item.isMine &&
-            <div className="record-actions"><PlacementOfferAction placementId={item.id} key={item.id} />
+            <div className="record-actions record-actions-aligned"><PlacementOfferAction placementId={item.id} key={item.id} />
               <ReportButton kind="placement" id={item.id} /></div>}
           {canDelete && <div className="record-actions">
             {!isPlacement && !item.moderationReason && <Link className="button button-red" to={route + '/' + item.id + '/matches'}>

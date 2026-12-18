@@ -169,7 +169,7 @@ export function ProfilePage({ user, onProfileChange }: { user?: WorkspaceUser; o
           <strong>{profile.rating.average.toLocaleString('ru', { maximumFractionDigits: 2 })} из 5</strong>
           <span>Оценок · {profile.rating.count}</span>
         </p> : <p>Оценок пока нет.</p>}
-        {!own && !profile.isMine && <div className="record-actions">
+        {!own && !profile.isMine && <div className="record-actions record-actions-aligned">
           <FollowButton id={profile.account.id} following={profile.isFollowing} changed={query.reload} />
           <ReportButton kind="profile" id={profile.account.id} />
           <BlockButton id={profile.account.id} blocked={profile.isBlocked} changed={query.reload} />

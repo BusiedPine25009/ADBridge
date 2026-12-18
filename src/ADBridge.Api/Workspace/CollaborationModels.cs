@@ -36,6 +36,16 @@ public sealed class DealSubmission
     public DateTime? DecidedAtUtc { get; set; }
     public PlacementDeal Deal { get; set; } = null!;
     public SharedPhoto? Photo { get; set; }
+    public List<DealSubmissionPhoto> ExtraPhotos { get; } = [];
+}
+
+public sealed class DealSubmissionPhoto
+{
+    public Guid PhotoId { get; set; }
+    public Guid SubmissionId { get; set; }
+    public int Position { get; set; }
+    public DealSubmission Submission { get; set; } = null!;
+    public SharedPhoto Photo { get; set; } = null!;
 }
 
 public sealed class DealReview

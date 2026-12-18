@@ -33,11 +33,7 @@ internal static class OpenRequests
         if (!string.IsNullOrWhiteSpace(format)) query = query.Where(item => item.Format == format);
         var ordered = sort == "oldest" ? query.OrderBy(item => item.PublishedAtUtc) : query.OrderByDescending(item => item.PublishedAtUtc);
         var items = await Project(ordered.ThenBy(item => item.Id), current).ToListAsync(ct);
-        var needle = q?.Trim();
-        var locality = city?.Trim();
-        return Results.Ok(items.Where(item =>
-            (string.IsNullOrEmpty(needle) || item.Title.Contains(needle, StringComparison.OrdinalIgnoreCase)) &&
-            (string.IsNullOrEmpty(locality) || item.City?.Contains(locality, StringComparison.OrdinalIgnoreCase) == true)));
+        return Results.Ok(items.Where(item => SearchText.Matches(q, item.Title) && SearchText.Matches(city, item.City)));
     }
 
     private static async Task<IResult> Get(Guid id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)

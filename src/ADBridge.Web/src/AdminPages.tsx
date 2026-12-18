@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Search } from 'lucide-react'
-import { DataState, formatMoney, formatPeriod, useApiData } from './WorkspaceRecords'
+import { Link, useParams } from 'react-router-dom'
+import { ClipboardList, Flag, Handshake, History, LayoutGrid, ShieldAlert, Users } from 'lucide-react'
+import { DataState, formatMoney, formatPeriod, useApiData, useSearchData } from './WorkspaceRecords'
+import { SearchField, useUrlFilters } from './SearchFilters'
 import { apiRequest } from './api'
 import Avatar from './Avatar'
 import { reportReasons, reportStatuses, targetLabels, displayDate } from './Reports'
@@ -39,8 +40,8 @@ function AdminList<T>({ endpoint, title, statuses, extra, children }: {
   extra?: { name: string; label: string; options: Record<string, string> }
   children: (item: T, reload: () => void) => ReactNode
 }) {
-  const [params, setParams] = useSearchParams()
-  const query = useApiData<Page<T>>('/api/admin/' + endpoint + '?' + params)
+  const { params, setFilter, reset } = useUrlFilters()
+  const query = useSearchData<Page<T>>('/api/admin/' + endpoint, params)
   function pageUrl(page: number) {
     const next = new URLSearchParams(params)
     next.set('page', String(page))
@@ -48,25 +49,18 @@ function AdminList<T>({ endpoint, title, statuses, extra, children }: {
   }
   return <main className="work-page admin-page">
     <AdminHeading title={title} />
-    <form className="work-panel admin-filters record-fields" key={params.toString()} onSubmit={event => {
-      event.preventDefault()
-      const values = new FormData(event.currentTarget)
-      const next = new URLSearchParams()
-      for (const [key, value] of values) if (String(value).trim()) next.set(key, String(value).trim())
-      setParams(next)
-    }}>
-      <label>Поиск<input name="q" maxLength={150} defaultValue={params.get('q') ?? ''} placeholder="Название, имя или ID" /></label>
-      <label>Статус<select name="status" defaultValue={params.get('status') ?? ''}>
+    <form className="work-panel admin-filters record-fields" onSubmit={event => event.preventDefault()}>
+      <SearchField label="Поиск" name="q" maxLength={150} value={params.get('q') ?? ''} onChange={value => setFilter('q', value)} placeholder="Название, имя или ID" />
+      <label>Статус<select name="status" value={params.get('status') ?? ''} onChange={event => setFilter('status', event.target.value)}>
         <option value="">Все статусы</option>
         {Object.entries(statuses).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
       </select></label>
-      {extra && <label>{extra.label}<select name={extra.name} defaultValue={params.get(extra.name) ?? ''}>
+      {extra && <label>{extra.label}<select name={extra.name} value={params.get(extra.name) ?? ''} onChange={event => setFilter(extra.name, event.target.value)}>
         <option value="">Все</option>
         {Object.entries(extra.options).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
       </select></label>}
       <div className="record-actions">
-        <button className="button button-dark"><Search size={16} aria-hidden="true" />Найти</button>
-        {params.size > 0 && <Link className="work-text-link" to="?">Сбросить</Link>}
+        <button type="button" className="button button-outline" disabled={!params.size} onClick={() => reset()}>Сбросить</button>
       </div>
     </form>
     <DataState query={query}>{data => <>
@@ -116,22 +110,30 @@ function ReasonAction({ label, endpoint, method = 'POST', payload, changed, with
 
 export function AdminOverview() {
   const query = useApiData<Record<string, number>>('/api/admin/overview')
+  const newReports = useApiData<Page<Report>>('/api/admin/reports?status=new')
   const metrics = [
-    ['users', 'Аккаунты', '/admin/users'],
-    ['restricted', 'Ограниченные аккаунты', '/admin/users?status=restricted'],
-    ['reports', 'Открытые жалобы', '/admin/reports'],
-    ['placements', 'Опубликованные площадки', '/admin/placements?status=published'],
-    ['requests', 'Опубликованные заявки', '/admin/requests?status=published'],
-    ['deals', 'Активные сделки', '/admin/deals?status=active'],
-    ['actions', 'Действия модераторов', '/admin/audit'],
+    { key: 'users', label: 'Аккаунты', icon: Users, to: '/admin/users' },
+    { key: 'restricted', label: 'Ограниченные аккаунты', icon: ShieldAlert, to: '/admin/users?status=restricted' },
+    { key: 'reports', label: 'Открытые жалобы', icon: Flag, to: '/admin/reports?status=open' },
+    { key: 'placements', label: 'Опубликованные площадки', icon: LayoutGrid, to: '/admin/placements?status=published' },
+    { key: 'requests', label: 'Опубликованные заявки', icon: ClipboardList, to: '/admin/requests?status=published' },
+    { key: 'deals', label: 'Активные сделки', icon: Handshake, to: '/admin/deals?status=active' },
+    { key: 'actions', label: 'Действия модераторов', icon: History, to: '/admin/audit' },
   ]
   return <main className="work-page admin-page">
     <AdminHeading title="Обзор"><p>Состояние платформы и очередь модерации.</p></AdminHeading>
-    <DataState query={query}>{data => <div className="admin-metrics">{metrics.map(([key, label, path]) =>
-      <Link className="work-panel admin-metric" key={key} to={path}>
-        <span>{label}</span><strong>{data[key]}</strong><ArrowRight size={18} aria-hidden="true" />
+    <div className="work-panel admin-report-shortcut">
+      <Link className="button button-red" to="/admin/reports?status=new"><Flag size={16} aria-hidden="true" />Открыть новые жалобы</Link>
+      <DataState query={newReports} loadingLabel="Загружаем количество жалоб…">{data => <div className="admin-report-count" role="status">
+        <span>Новых жалоб</span><strong>{data.total}</strong>
+      </div>}</DataState>
+    </div>
+    <DataState query={query}>{data => <div className="admin-metrics">{metrics.map(({ key, label, icon: Icon, to }) =>
+      <Link className="work-panel admin-metric" key={key} to={to}>
+        <span className="admin-metric-label">{label}</span>
+        <span className="admin-metric-icon"><Icon aria-hidden="true" /></span>
+        <strong>{data[key]}</strong>
       </Link>)}</div>}</DataState>
-    <Link className="button button-red" to="/admin/reports?status=new">Открыть новые жалобы</Link>
   </main>
 }
 
@@ -224,7 +226,7 @@ function ReportRow({ item, changed }: { item: AdminReport; changed: () => void }
 }
 
 export function AdminReports() {
-  return <AdminList<AdminReport> title="Жалобы" endpoint="reports" statuses={reportStatuses}>
+  return <AdminList<AdminReport> title="Жалобы" endpoint="reports" statuses={{ open: 'Все необработанные', ...reportStatuses }}>
     {(item, changed) => <ReportRow item={item} changed={changed} key={item.id} />}
   </AdminList>
 }
