@@ -206,6 +206,9 @@ internal static class DealEndpoints
         if (existing is not null)
             return existing.Text == text ? Results.Ok(new { existing.Id }) : Conflict("Такое сообщение уже отправлено.");
 
+        if (await ModerationAccess.Blocked(db, current, partner, ct))
+            return ModerationAccess.InteractionDenied();
+
         var message = new DealMessage { DealId = id, SenderId = current, ClientId = input.ClientId, Text = text, SentAtUtc = DateTime.UtcNow };
         var written = new List<Guid>();
         var committing = false;

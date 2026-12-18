@@ -5,6 +5,7 @@ import { apiRequest } from './api'
 import { DataState, formatMoney, formatPeriod, useApiData } from './WorkspaceRecords'
 import type { AdRequest, Catalog } from './WorkspaceRecords'
 import Avatar from './Avatar'
+import { ReportButton } from './Reports'
 import { MatchAvailability } from './MatchAvailability'
 import type { Availability } from './MatchAvailability'
 import { OfferForm } from './TradingPages'
@@ -88,7 +89,8 @@ export function OpenRequestPage() {
         {item.description && <p className="record-description">{item.description}</p>}
         {item.isMine ? <Link className="work-text-link" to={'/requests/' + item.id}>Управлять публикацией</Link>
           : <div className="record-actions"><button className="button button-red" aria-expanded={responding}
-            onClick={() => setResponding(open => !open)}>Откликнуться</button></div>}
+            onClick={() => setResponding(open => !open)}>Откликнуться</button>
+            <ReportButton kind="request" id={item.id} /></div>}
         {!item.isMine && responding && <ResponseEditor item={item} key={item.id} />}
       </section>
     </>}</DataState>
@@ -231,6 +233,7 @@ export function FollowButton({ id, following, changed }: { id: string; following
 }
 
 const noticeLabels: Record<string, string> = {
+  'report-decided': 'По жалобе принято решение', 'placement-moderated': 'Площадка скрыта модератором', 'request-moderated': 'Заявка скрыта модератором',
   'request-published': 'Новая заявка из подписок', 'deal-cancelled': 'Сделка отменена', 'placement-free': 'Площадка из подписок свободна',
   offer: 'Новое предложение', response: 'Новый отклик', accepted: 'Предложение принято',
   declined: 'Предложение отклонено', withdrawn: 'Предложение отозвано', message: 'Новое сообщение в чате',
@@ -238,6 +241,9 @@ const noticeLabels: Record<string, string> = {
 
 function noticePath(item: Notice) {
   switch (item.kind) {
+    case 'report-decided': return '/reports#report-' + item.targetId
+    case 'placement-moderated': return '/catalog/' + item.targetId
+    case 'request-moderated': return '/requests/' + item.targetId
     case 'request-published': return '/open-requests/' + item.targetId
     case 'placement-free': return '/catalog/' + item.targetId
     case 'message': return '/chats/' + item.targetId

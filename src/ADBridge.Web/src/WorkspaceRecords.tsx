@@ -8,11 +8,12 @@ import type { EditablePhoto } from './RecordPhotos'
 import RequestCityFields from './RequestCityFields'
 import type { Geography } from './RequestCityFields'
 import { AnnouncePlacement, PublishRequest } from './Marketplace'
+import { ReportButton } from './Reports'
 import RecordConfirmDialog from './RecordConfirmDialog'
 import type { OutletTrashContext } from './trash'
 import './workspace-records.css'
 
-type BaseRecord = { id: string; title: string; photoIds: string[]; isArchived: boolean }
+type BaseRecord = { id: string; title: string; photoIds: string[]; isArchived: boolean; moderationReason?: string | null }
 export type Placement = BaseRecord & { description: string | null; city: string | null; country: string | null; address: string | null; format: string | null; priceKzt: number | null; isPublished: boolean; wasPublished: boolean; isMine: boolean; ownerId: string }
 export type AdRequest = BaseRecord & {
   description: string | null; city: string | null; country: string | null; format: string | null
@@ -31,6 +32,7 @@ const myPlacementsUrl = '/catalog?mine=true'
 const draftsUrl = myPlacementsUrl + '&drafts=true'
 
 function placementStatus(item: Placement) {
+  if (item.moderationReason) return 'Скрыта модератором'
   if (item.isPublished) return 'Опубликована'
   return item.wasPublished ? 'Снята с публикации' : 'Черновик'
 }
@@ -212,8 +214,8 @@ export function RequestList({ items, title, action }: {
         <th scope="row"><Link className="work-request-title" to={'/requests/' + item.id}>
           {item.title} <ArrowUpRight size={16} aria-hidden="true" />
         </Link><span className="work-request-city">{item.city ?? 'Любой город'}{item.country && ' · ' + item.country} · {item.format ? (formats.status === 'ready' ? formats.data[item.format] : 'Формат указан') : 'Любой формат'}</span></th>
-        <td data-label="Статус"><span className={'work-status-pill' + (item.isCancelled ? '' : ' work-status-active')}>
-          {item.isCancelled ? 'Отменена' : 'Активна'}
+        <td data-label="Статус"><span className={'work-status-pill' + (item.isCancelled || item.moderationReason ? '' : ' work-status-active')}>
+          {item.moderationReason ? 'Скрыта модератором' : item.isCancelled ? 'Отменена' : 'Активна'}
         </span></td>
         <td data-label="Бюджет" className="work-request-budget">{formatMoney(item.budgetKzt)}</td>
         <td data-label="Период размещения">{formatPeriod(item.startDate, item.endDate)}</td>
@@ -392,26 +394,28 @@ export function RecordDetail({ kind }: { kind: RecordKind }) {
               ? placementStatus(item)
               : item.isCancelled ? 'Отменена' : 'Активна'}</dd></div>
           </dl>
+          {item.moderationReason && <p className="form-error" role="status">Скрыта модератором. Причина: {item.moderationReason}</p>}
           {item.description && <><h2>Описание</h2><p className="record-description">{item.description}</p></>}
           {isPlacement && item.photoIds.length === 0
             ? <div className="record-no-photo"><PlacementCover /></div>
             : <PhotoGallery ids={item.photoIds} />}
           {action.error && !confirmation && <p className="form-error" role="alert">{action.error}</p>}
           {isPlacement && item.isPublished && !item.isArchived && !item.isMine &&
-            <PlacementOfferAction placementId={item.id} key={item.id} />}
+            <div className="record-actions"><PlacementOfferAction placementId={item.id} key={item.id} />
+              <ReportButton kind="placement" id={item.id} /></div>}
           {canDelete && <div className="record-actions">
-            {!isPlacement && <Link className="button button-red" to={route + '/' + item.id + '/matches'}>
+            {!isPlacement && !item.moderationReason && <Link className="button button-red" to={route + '/' + item.id + '/matches'}>
               <SlidersHorizontal size={16} aria-hidden="true" />Подобрать площадки
             </Link>}
             {canEdit && <Link className={'button ' + (isPlacement ? 'button-red' : 'button-outline')} to={route + '/' + item.id + '/edit'}>{edit}</Link>}
             {isPlacement && item.isPublished && <button type="button" className="button button-outline" disabled={action.busy} onClick={() => void changeStatus(item)}>
               Снять с публикации
             </button>}
-            {isPlacement && !item.isPublished && <Link className="button button-outline" to={route + '/' + item.id + '/edit?publish=true'}>Опубликовать</Link>}
+            {isPlacement && !item.isPublished && !item.moderationReason && <Link className="button button-outline" to={route + '/' + item.id + '/edit?publish=true'}>Опубликовать</Link>}
             {!isPlacement && canEdit && <button type="button" className="button button-outline" aria-haspopup="dialog" onClick={event => openConfirmation('cancel', event.detail > 0, event.currentTarget)}>Отменить заявку</button>}
             <button type="button" className="button button-outline" disabled={action.busy} aria-haspopup="dialog" onClick={event => openConfirmation('trash', event.detail > 0, event.currentTarget)}>Удалить</button>
           </div>}
-          {canEdit && !isPlacement && <PublishRequest item={item} changed={query.reload} />}
+          {canEdit && !isPlacement && !item.moderationReason && <PublishRequest item={item} changed={query.reload} />}
           {canEdit && isPlacement && item.isPublished && <AnnouncePlacement id={item.id} key={item.id} />}
           {confirmation && <RecordConfirmDialog action={confirmation.action} motion={confirmation.motion}
             busy={action.busy} error={action.error}
@@ -569,7 +573,7 @@ function RecordForm({ kind, item, formats }: { kind: RecordKind; item?: Placemen
       <div className="record-actions">
         <button className={'button ' + (placement && !site?.isPublished && params.get('publish') === 'true' ? 'button-outline' : 'button-red')}
           disabled={busy}>{busy ? 'Сохраняем…' : isDraft ? 'Сохранить черновик' : item ? 'Сохранить изменения' : 'Создать заявку'}</button>
-        {placement && !site?.isPublished && <button type="submit" value="publish" className={'button ' +
+        {placement && !site?.isPublished && !site?.moderationReason && <button type="submit" value="publish" className={'button ' +
           (params.get('publish') === 'true' ? 'button-red' : 'button-outline')} disabled={busy}>Опубликовать</button>}
         <Link className="button button-outline" to={savedId ? route + '/' + savedId : route}>Назад</Link>
       </div>

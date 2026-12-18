@@ -56,6 +56,9 @@ namespace ADBridge.Api.Migrations
                     b.Property<bool>("IsCancelled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ModerationReason")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("OwnerId")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -130,6 +133,12 @@ namespace ADBridge.Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ProfileDescription")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RestrictedUntilUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RestrictionReason")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SecurityStamp")
@@ -299,6 +308,102 @@ namespace ADBridge.Api.Migrations
                     b.ToTable("DealSubmissions");
                 });
 
+            modelBuilder.Entity("ADBridge.Api.Data.ModerationAction", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ModeratorId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetKind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.ToTable("ModerationActions");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.ModerationReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ModeratorId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReporterId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Resolution")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetKind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetOwnerId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetTitle")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReporterId");
+
+                    b.HasIndex("TargetOwnerId");
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("ModerationReports");
+                });
+
             modelBuilder.Entity("ADBridge.Api.Data.PhoneChallenge", b =>
                 {
                     b.Property<string>("Number")
@@ -370,6 +475,9 @@ namespace ADBridge.Api.Migrations
 
                     b.Property<bool>("IsPublished")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("ModerationReason")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("OwnerId")
                         .IsRequired()
@@ -607,6 +715,21 @@ namespace ADBridge.Api.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("SharedPhotos");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.UserBlock", b =>
+                {
+                    b.Property<string>("BlockerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BlockedId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("BlockerId", "BlockedId");
+
+                    b.HasIndex("BlockedId");
+
+                    b.ToTable("UserBlocks");
                 });
 
             modelBuilder.Entity("ADBridge.Api.Data.UserFollow", b =>
@@ -945,6 +1068,21 @@ namespace ADBridge.Api.Migrations
                     b.Navigation("AdRequest");
 
                     b.Navigation("Placement");
+                });
+
+            modelBuilder.Entity("ADBridge.Api.Data.UserBlock", b =>
+                {
+                    b.HasOne("ADBridge.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("BlockedId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ADBridge.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("BlockerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ADBridge.Api.Data.UserFollow", b =>

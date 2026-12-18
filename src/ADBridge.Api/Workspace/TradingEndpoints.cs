@@ -100,6 +100,9 @@ internal static class TradingEndpoints
             .SingleOrDefaultAsync(item => item.Id == input.PlacementId && item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null &&
                 (!response || item.OwnerId == current), ct);
         if (placement is null) return Missing();
+        if (request.ModerationReason is not null) return ModerationAccess.PublicationDenied();
+        if (await ModerationAccess.Blocked(db, request.OwnerId, placement.OwnerId, ct))
+            return ModerationAccess.InteractionDenied();
         if (request.IsCancelled || request.IsArchived) return Conflict("Заявка отменена или архивирована.");
         if (request.OwnerId == placement.OwnerId)
             return Conflict(response ? "Нельзя откликнуться на собственную заявку." : "Нельзя отправить предложение на свою площадку.");
@@ -142,8 +145,10 @@ internal static class TradingEndpoints
 
         if (status == Accepted)
         {
+            if (await ModerationAccess.Blocked(db, offer.AdvertiserId, offer.PublisherId, ct))
+                return ModerationAccess.InteractionDenied();
             var active = await db.AdRequests.AnyAsync(item => item.Id == offer.RequestId &&
-                item.OwnerId == offer.AdvertiserId && !item.IsCancelled && !item.IsArchived && item.DeletedAtUtc == null, ct);
+                item.OwnerId == offer.AdvertiserId && item.ModerationReason == null && !item.IsCancelled && !item.IsArchived && item.DeletedAtUtc == null, ct);
             var published = await db.Placements.AnyAsync(item => item.Id == offer.PlacementId &&
                 item.OwnerId == offer.PublisherId && item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null, ct);
             if (!active || !published) return Conflict("Заявка или площадка больше не доступна.");

@@ -8,5 +8,8 @@ public sealed class AppUser : IdentityUser
     public string? ProfileCity { get; set; }
     public Guid? AvatarId { get; set; }
 
+    public string? RestrictionReason { get; set; }
+    public DateTime? RestrictedUntilUtc { get; set; }
+
     public string Name { get; set; } = string.Empty;
 }

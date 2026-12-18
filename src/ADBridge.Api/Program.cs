@@ -8,6 +8,7 @@ using ADBridge.Api.Development;
 using ADBridge.Api.Matching;
 using ADBridge.Api.Workspace;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
@@ -150,6 +151,32 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 app.UseCors("Frontend");
 app.UseAuthentication();
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true &&
+        (context.GetEndpoint()?.Metadata.GetMetadata<IAuthorizeData>() is not null ||
+         context.Request.Path == "/api/auth/me"))
+    {
+        var users = context.RequestServices.GetRequiredService<UserManager<AppUser>>();
+        var user = await users.GetUserAsync(context.User);
+        if (user is null)
+        {
+            context.Response.StatusCode = 401;
+            return;
+        }
+        if (ModerationAccess.Restricted(user, DateTime.UtcNow))
+        {
+            await ModerationAccess.Denied(user).ExecuteAsync(context);
+            return;
+        }
+        if (context.Request.Path.StartsWithSegments("/api/admin") && !await users.IsInRoleAsync(user, "Admin"))
+        {
+            context.Response.StatusCode = 403;
+            return;
+        }
+    }
+    await next(context);
+});
 app.UseAuthorization();
 app.UseRateLimiter();
 
@@ -224,6 +251,11 @@ auth.MapPost("/login", async (LoginRequest request, UserManager<AppUser> users, 
         return Results.Json(new { message = "Неверный email или пароль." }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
+    if (ModerationAccess.Restricted(user, DateTime.UtcNow))
+    {
+        await signIn.SignOutAsync();
+        return ModerationAccess.Denied(user);
+    }
     return Results.Ok(new CurrentUserResponse(true, await ToResponseAsync(user, users)));
 });
 
@@ -233,12 +265,17 @@ auth.MapPost("/logout", async (SignInManager<AppUser> signIn) =>
     return Results.NoContent();
 });
 
-app.MapGet("/api/admin/health", () => Results.Ok(new { status = "ok", role = "Admin" }))
-    .RequireAuthorization(policy => policy.RequireRole("Admin"));
+var admin = app.MapGroup("/api/admin").RequireAuthorization(policy => policy.RequireRole("Admin"));
+admin.MapGet("/health", () => Results.Ok(new { status = "ok", role = "Admin" }));
+admin.MapModerationReads();
+admin.MapGroup("").AddEndpointFilter(ValidateCsrfAsync).MapModerationWrites();
 
 var workspace = app.MapGroup("/api").RequireAuthorization();
 workspace.MapWorkspaceReads();
-workspace.MapGroup("").AddEndpointFilter(ValidateCsrfAsync).MapWorkspaceWrites();
+workspace.MapReportReads();
+var writes = workspace.MapGroup("").AddEndpointFilter(ValidateCsrfAsync);
+writes.MapWorkspaceWrites();
+writes.MapReportWrites();
 
 app.Run();
 

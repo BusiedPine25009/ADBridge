@@ -97,7 +97,7 @@ public static class WorkspaceEndpoints
         var items = await visible.OrderBy(item => item.TitleKey).ThenBy(item => item.Id)
             .Select(item => new PlacementResponse(
                 item.Id, item.Title, item.Description, item.City, item.Format, item.PriceKzt,
-                item.IsPublished, item.WasPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId,
+                item.IsPublished, item.WasPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId, item.ModerationReason,
                 item.Photos.OrderBy(photo => photo.Position).ThenBy(photo => photo.Id).Select(photo => photo.Id).Take(1).ToArray()))
             .ToListAsync(ct);
         return Results.Ok(new { items, cities });
@@ -138,6 +138,7 @@ public static class WorkspaceEndpoints
         if (item is null) return await PlacementWriteDenied(id, db, ct);
 
         var fields = ReadPlacement(input);
+        if (input.Publish && item.ModerationReason is not null) return ModerationAccess.PublicationDenied();
         if (item.IsPublished || input.Publish) RequirePublication(fields.City, fields.Format, fields.Errors);
         if (fields.Errors.Count > 0) return Results.ValidationProblem(fields.Errors);
         ApplyPlacement(item, fields, input.PriceKzt);
@@ -161,6 +162,7 @@ public static class WorkspaceEndpoints
 
         if (published)
         {
+            if (item.ModerationReason is not null) return ModerationAccess.PublicationDenied();
             var errors = new Dictionary<string, string[]>();
             RequirePublication(item.City, item.Format, errors);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
@@ -214,6 +216,7 @@ public static class WorkspaceEndpoints
         var owner = Owner(user);
         var request = await db.AdRequests.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == owner && item.DeletedAtUtc == null && !item.IsArchived, ct);
         if (request is null || (subscriptionsOnly && request.IsCancelled)) return Missing();
+        if (request.ModerationReason is not null) return ModerationAccess.PublicationDenied();
 
         const int limit = 30;
         var published = db.Placements.AsNoTracking().Where(item => item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null);
@@ -446,10 +449,10 @@ public static class WorkspaceEndpoints
     private static IResult Missing() => Results.NotFound(new { message = "Запись не найдена или недоступна." });
 
     private static PlacementResponse PlacementView(Placement item, string owner) =>
-        new(item.Id, item.Title, item.Description, item.City, item.Format, item.PriceKzt, item.IsPublished, item.WasPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId, PhotoIds(item.Photos));
+        new(item.Id, item.Title, item.Description, item.City, item.Format, item.PriceKzt, item.IsPublished, item.WasPublished, item.OwnerId == owner, item.IsArchived, item.Country, item.Address, item.OwnerId, item.ModerationReason, PhotoIds(item.Photos));
 
     private static RequestResponse RequestView(AdRequest item) =>
-        new(item.Id, item.Title, item.Description, item.City, item.Country, item.Format, item.BudgetKzt, item.StartDate, item.EndDate, item.IsCancelled, item.IsArchived, item.Audience, PhotoIds(item.Photos));
+        new(item.Id, item.Title, item.Description, item.City, item.Country, item.Format, item.BudgetKzt, item.StartDate, item.EndDate, item.IsCancelled, item.IsArchived, item.Audience, item.ModerationReason, PhotoIds(item.Photos));
 
     private static Guid[] PhotoIds(IEnumerable<RecordPhoto> photos) =>
         photos.OrderBy(item => item.Position).ThenBy(item => item.Id).Select(item => item.Id).ToArray();
@@ -460,6 +463,6 @@ public static class WorkspaceEndpoints
     private sealed record PublicationInput(bool? IsPublished);
     private sealed record RequestValues(string Title, string? Description, string? City, string? Country, string? Format, Dictionary<string, string[]> Errors);
     private sealed record RequestInput(string? Title, string? Description, string? City, string? Country, string? Format, long? BudgetKzt, DateOnly? StartDate, DateOnly? EndDate);
-    private sealed record PlacementResponse(Guid Id, string Title, string? Description, string? City, string? Format, long? PriceKzt, bool IsPublished, bool WasPublished, bool IsMine, bool IsArchived, string? Country, string? Address, string OwnerId, Guid[] PhotoIds);
-    private sealed record RequestResponse(Guid Id, string Title, string? Description, string? City, string? Country, string? Format, long? BudgetKzt, DateOnly? StartDate, DateOnly? EndDate, bool IsCancelled, bool IsArchived, string? Audience, Guid[] PhotoIds);
+    private sealed record PlacementResponse(Guid Id, string Title, string? Description, string? City, string? Format, long? PriceKzt, bool IsPublished, bool WasPublished, bool IsMine, bool IsArchived, string? Country, string? Address, string OwnerId, string? ModerationReason, Guid[] PhotoIds);
+    private sealed record RequestResponse(Guid Id, string Title, string? Description, string? City, string? Country, string? Format, long? BudgetKzt, DateOnly? StartDate, DateOnly? EndDate, bool IsCancelled, bool IsArchived, string? Audience, string? ModerationReason, Guid[] PhotoIds);
 }

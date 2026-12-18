@@ -57,7 +57,8 @@ internal static class ProfileEndpoints
         var isFollowing = !isMine && await db.Follows.AnyAsync(item => item.AuthorId == id && item.FollowerId == UserId(user), ct);
         var followerCount = await db.Follows.CountAsync(item => item.AuthorId == id, ct);
         var followingCount = await db.Follows.CountAsync(item => item.FollowerId == id, ct);
-        return Results.Ok(new { account, isMine, isFollowing, followerCount, followingCount, placements, entries, rating, reviews });
+        var isBlocked = !isMine && await db.UserBlocks.AnyAsync(item => item.BlockerId == UserId(user) && item.BlockedId == id, ct);
+        return Results.Ok(new { account, isMine, isFollowing, isBlocked, followerCount, followingCount, placements, entries, rating, reviews });
     }
 
     private static async Task<IResult> SaveProfile(HttpRequest request, AppDbContext db, PhotoStorage storage,

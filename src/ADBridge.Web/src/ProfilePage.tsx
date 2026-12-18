@@ -7,6 +7,7 @@ import { PhotoEditor, PlacementCover } from './RecordPhotos'
 import type { EditablePhoto } from './RecordPhotos'
 import { DataState, useApiData } from './WorkspaceRecords'
 import Avatar from './Avatar'
+import { ReportButton, BlockButton } from './Reports'
 import type { WorkspaceUser } from './WorkLayout'
 import { useWriteAction } from './useWriteAction'
 import { FollowButton } from './Marketplace'
@@ -17,7 +18,7 @@ type ProfileIdentity = Pick<Account, 'name' | 'avatarId'>
 type Portfolio = { id: string; title: string; description: string | null; photoId: string | null; placementId: string | null }
 type Site = { id: string; title: string; city: string | null; coverId: string | null }
 type Profile = {
-  account: Account; isMine: boolean; isFollowing: boolean; followerCount: number; followingCount: number; placements: Site[]; entries: Portfolio[]
+  account: Account; isMine: boolean; isFollowing: boolean; isBlocked: boolean; followerCount: number; followingCount: number; placements: Site[]; entries: Portfolio[]
   rating: { count: number; average: number } | null
   reviews: { rating: number; text: string; author: string; authorId: string }[]
 }
@@ -168,7 +169,11 @@ export function ProfilePage({ user, onProfileChange }: { user?: WorkspaceUser; o
           <strong>{profile.rating.average.toLocaleString('ru', { maximumFractionDigits: 2 })} из 5</strong>
           <span>Оценок · {profile.rating.count}</span>
         </p> : <p>Оценок пока нет.</p>}
-        {!own && !profile.isMine && <FollowButton id={profile.account.id} following={profile.isFollowing} changed={query.reload} />}
+        {!own && !profile.isMine && <div className="record-actions">
+          <FollowButton id={profile.account.id} following={profile.isFollowing} changed={query.reload} />
+          <ReportButton kind="profile" id={profile.account.id} />
+          <BlockButton id={profile.account.id} blocked={profile.isBlocked} changed={query.reload} />
+        </div>}
         {editing && <ProfileEditor account={profile.account} close={closeEditor} done={saved => {
           onProfileChange?.(saved)
           closeEditor()

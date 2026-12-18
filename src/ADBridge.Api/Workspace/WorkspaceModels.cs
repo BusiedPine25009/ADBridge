@@ -16,6 +16,7 @@ public sealed class Placement
     public bool IsPublished { get; set; }
     public bool WasPublished { get; set; }
     public bool IsArchived { get; set; }
+    public string? ModerationReason { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
     public List<RecordPhoto> Photos { get; } = [];
 }
@@ -34,6 +35,7 @@ public sealed class AdRequest
     public DateOnly? EndDate { get; set; }
     public bool IsCancelled { get; set; }
     public bool IsArchived { get; set; }
+    public string? ModerationReason { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
     public List<RecordPhoto> Photos { get; } = [];
     public DateTime? CreatedAtUtc { get; set; }

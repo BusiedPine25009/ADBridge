@@ -48,6 +48,8 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, retrie
       tokenRequest = undefined
       return apiRequest<T>(path, init, true)
     }
+    if (body?.code === 'account_restricted')
+      window.dispatchEvent(new CustomEvent('adbridge:restricted', { detail: body.message }))
     const details = body?.errors ? Object.values(body.errors).flat().join(' ') : ''
     const fallback = response.status === 401 ? 'Сессия завершилась. Войдите снова.' : 'Не удалось выполнить запрос.'
     throw new Error(body?.message || details || body?.detail || fallback)

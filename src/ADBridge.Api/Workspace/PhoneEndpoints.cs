@@ -110,6 +110,11 @@ internal static class PhoneEndpoints
         if (user is null || !(await signIn.PasswordSignInAsync(user, input.Password ?? "", true, true)).Succeeded)
             return Results.Json(new { message = "Неверный номер или пароль." }, statusCode: 401);
 
+        if (ModerationAccess.Restricted(user, DateTime.UtcNow))
+        {
+            await signIn.SignOutAsync();
+            return ModerationAccess.Denied(user);
+        }
         return Results.Ok(new CurrentUserResponse(true, new UserResponse(user.Name, user.Email ?? "",
             await users.IsInRoleAsync(user, "Admin"), user.AvatarId)));
     }

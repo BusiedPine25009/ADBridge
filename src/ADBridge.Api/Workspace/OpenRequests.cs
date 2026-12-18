@@ -56,6 +56,7 @@ internal static class OpenRequests
         var item = await db.AdRequests.SingleOrDefaultAsync(item => item.Id == id && item.OwnerId == current &&
             !item.IsCancelled && !item.IsArchived && item.DeletedAtUtc == null, ct);
         if (item is null) return Missing();
+        if (input.Audience is not null && item.ModerationReason is not null) return ModerationAccess.PublicationDenied();
         if (item.Audience == input.Audience) return Results.NoContent();
         var wasPrivate = item.Audience is null;
         item.Audience = input.Audience;

@@ -1,3 +1,5 @@
+import { AdminOverview, AdminUsers, AdminUserDetail, AdminReports, AdminPublications, AdminDeals, AdminAudit } from './AdminPages'
+import { MyReportsPage } from './Reports'
 import { ProfilePage } from './ProfilePage'
 import { NotificationsPage, OpenRequestPage, OpenRequestsPage, SubscriptionsPage } from './Marketplace'
 import ChatsPage from './ChatsPage'
@@ -13,7 +15,7 @@ import { AppearancePage, ThemeToggle } from './Appearance'
 import Brand from './Brand'
 import PlacementExamples from './PlacementExamples'
 import LandingFaq from './LandingFaq'
-import { CatalogPage, DataState, RecordDetail, RecordEditor, RequestsPage, useApiData } from './WorkspaceRecords'
+import { CatalogPage, RecordDetail, RecordEditor, RequestsPage } from './WorkspaceRecords'
 import WorkLayout from './WorkLayout'
 import type { WorkspaceUser } from './WorkLayout'
 import WorkspaceOverview from './WorkspaceOverview'
@@ -26,6 +28,7 @@ type CurrentUser = { authenticated: boolean; user: User | null }
 type AuthContextValue = {
   user: User | null
   loading: boolean
+  restrictedMessage: string
   login: (identifier: string, password: string, byPhone?: boolean) => Promise<void>
   register: (name: string, email: string, password: string) => Promise<void>
   logout: () => Promise<void>
@@ -37,6 +40,15 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  const [restrictedMessage, setRestrictedMessage] = useState('')
+  useEffect(() => {
+    function restricted(event: Event) {
+      setRestrictedMessage((event as CustomEvent<string>).detail)
+      setUser(null)
+    }
+    window.addEventListener('adbridge:restricted', restricted)
+    return () => window.removeEventListener('adbridge:restricted', restricted)
+  }, [])
   useEffect(() => {
     let active = true
     void apiRequest<CurrentUser>('/api/auth/me')
@@ -48,11 +60,13 @@ function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthContextValue = {
     user,
     loading,
+    restrictedMessage,
     async login(identifier, password, byPhone) {
       const endpoint = byPhone ? '/api/auth/phone/login' : '/api/auth/login'
       const body = byPhone ? { number: identifier, password } : { email: identifier, password }
       const current = await apiRequest<CurrentUser>(endpoint, { method: 'POST', body: JSON.stringify(body) })
       setUser(current.user)
+      setRestrictedMessage('')
     },
     async register(name, email, password) {
       const current = await apiRequest<CurrentUser>('/api/auth/register', { method: 'POST', body: JSON.stringify({ name, email, password }) })
@@ -219,8 +233,11 @@ function ProtectedRoute() {
 }
 
 function AdminRoute() {
-  const { user } = useAuth()
-  if (user?.isAdmin) return <AdminPage />
+  const { user, loading, logout } = useAuth()
+  const location = useLocation()
+  if (loading) return <LoadingPage />
+  if (!user) return <Navigate to="/login" replace state={{ from: location }} />
+  if (user.isAdmin) return <WorkLayout user={user} logout={logout} moderation />
   return <main className="work-page">
     <div className="work-page-heading"><div><h1>Доступ закрыт</h1><p>Этот раздел доступен администраторам ADBridge.</p></div></div>
     <section className="work-panel work-empty">
@@ -239,7 +256,7 @@ function AuthLayout({ children, eyebrow, title, text }: { children: ReactNode; e
   return <main className="auth-page container"><div className="auth-aside"><div className="eyebrow"><span className="eyebrow-dot"/>{eyebrow}</div><h1>{title}</h1><p>{text}</p><div className="auth-aside-note"><LockKeyhole size={16}/> Защищённая сессия с сохранением входа</div></div><div className="auth-panel">{children}</div></main>
 }
 function LoginPage() {
-  const { login } = useAuth()
+  const { login, restrictedMessage } = useAuth()
   const [byPhone, setByPhone] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
@@ -255,7 +272,7 @@ function LoginPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Не удалось войти.') }
     finally { setBusy(false) }
   }
-  return <AuthLayout eyebrow="С ВОЗВРАЩЕНИЕМ" title="Войти в аккаунт." text="Рабочее пространство ADBridge для рекламодателей и владельцев площадок."><form className="auth-form" onSubmit={onSubmit}><h2>Вход</h2>
+  return <AuthLayout eyebrow="С ВОЗВРАЩЕНИЕМ" title="Войти в аккаунт." text="Рабочее пространство ADBridge для рекламодателей и владельцев площадок."><form className="auth-form" onSubmit={onSubmit}><h2>Вход</h2>{restrictedMessage && !error && <p className="form-error" role="alert">{restrictedMessage}</p>}
     <button type="button" className="work-text-link" onClick={() => { setByPhone(value => !value); setError('') }}>
       {byPhone ? 'Войти по email' : 'Войти по телефону'}
     </button>
@@ -308,19 +325,6 @@ function AccountSettings() {
   </main>
 }
 
-function AdminPage() {
-  const health = useApiData<{ status: string; role: string }>('/api/admin/health')
-  return <main className="work-page">
-    <div className="work-page-heading"><div><h1>Панель администратора</h1><p>Проверка доступа к служебному API.</p></div></div>
-    <DataState query={health}>{data => <section className="work-panel work-profile" aria-labelledby="admin-heading">
-      <div className="work-profile-heading"><span className="work-empty-icon"><ShieldCheck size={22} aria-hidden="true" /></span>
-        <div><h2 id="admin-heading">{data.status === 'ok' ? 'Доступ подтверждён' : 'Проверка не пройдена'}</h2><p>Роль на сервере: {data.role}</p></div>
-      </div>
-      <button type="button" className="button button-outline" onClick={health.reload}>Повторить проверку</button>
-    </section>}</DataState>
-  </main>
-}
-
 function NotFound() { return <main className="simple-page container"><div className="eyebrow">404 / СТРАНИЦА НЕ НАЙДЕНА</div><h1>Кажется,<br/><span>мы свернули.</span></h1><Link className="button button-red" to="/">На главную <ArrowRight size={16}/></Link></main> }
 
 export default function App() {
@@ -359,7 +363,17 @@ export default function App() {
       <Route path="/profiles/:id" element={<ProfilePage />} />
       <Route path="/trash" element={<TrashPage />} />
       <Route path="/requests/:id/edit" element={<RecordEditor kind="request" editing />} />
-      <Route path="/admin" element={<AdminRoute />} />
+      <Route path="/reports" element={<MyReportsPage />} />
+    </Route>
+    <Route path="/admin" element={<AdminRoute />}>
+      <Route index element={<AdminOverview />} />
+      <Route path="users" element={<AdminUsers />} />
+      <Route path="users/:id" element={<AdminUserDetail />} />
+      <Route path="reports" element={<AdminReports />} />
+      <Route path="placements" element={<AdminPublications kind="placement" key="placement" />} />
+      <Route path="requests" element={<AdminPublications kind="request" key="request" />} />
+      <Route path="deals" element={<AdminDeals />} />
+      <Route path="audit" element={<AdminAudit />} />
     </Route>
   </Routes></AuthProvider>
 }

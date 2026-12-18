@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Bell, ChevronDown, ClipboardList, Handshake, LayoutGrid, LogOut, Menu, MessageCircle, Palette, Settings, PanelsTopLeft, Send, ShieldCheck, Megaphone, UsersRound, Trash2, UserRound, X } from 'lucide-react'
+import { ArrowUpRight, ArrowLeft, Flag, History, Bell, ChevronDown, ClipboardList, Handshake, LayoutGrid, LogOut, Menu, MessageCircle, Palette, Settings, PanelsTopLeft, Send, ShieldCheck, Megaphone, UsersRound, Trash2, UserRound, X } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ThemeToggle } from './Appearance'
 import Brand from './Brand'
@@ -21,13 +21,24 @@ const sections = [
   { path: '/offers', label: 'Предложения', icon: Send },
   { path: '/chats', label: 'Чаты', icon: MessageCircle },
   { path: '/deals', label: 'Сделки', icon: Handshake },
+  { path: '/reports', label: 'Мои жалобы', icon: Flag },
   { path: '/trash', label: 'Корзина', icon: Trash2 },
   { path: '/account', label: 'Личный кабинет', icon: UserRound },
 ]
 const adminSection = { path: '/admin', label: 'Админка', icon: ShieldCheck }
+const adminSections = [
+  { path: '/admin', label: 'Обзор', icon: LayoutGrid },
+  { path: '/admin/users', label: 'Пользователи', icon: UsersRound },
+  { path: '/admin/reports', label: 'Жалобы', icon: Flag },
+  { path: '/admin/placements', label: 'Площадки', icon: PanelsTopLeft },
+  { path: '/admin/requests', label: 'Заявки', icon: ClipboardList },
+  { path: '/admin/deals', label: 'Сделки', icon: Handshake },
+  { path: '/admin/audit', label: 'Журнал действий', icon: History },
+]
 
 function pageTitle(pathname: string) {
   const [, section, id, action] = pathname.split('/')
+  if (section === 'admin') return adminSections.find(item => item.path === (id ? '/admin/' + id : '/admin'))?.label ?? 'Админка'
   if (section === 'catalog' && id) {
     return id === 'new' ? 'Добавить площадку' : action === 'edit' ? 'Редактировать площадку' : 'Карточка площадки'
   }
@@ -44,15 +55,19 @@ function pageTitle(pathname: string) {
   return [...sections, adminSection].find(item => item.path === '/' + section)?.label ?? 'Рабочее пространство'
 }
 
-function WorkspaceNav({ isAdmin, offerCount, onNavigate }: { isAdmin: boolean; offerCount: number; onNavigate?: () => void }) {
+function WorkspaceNav({ isAdmin, offerCount, onNavigate, moderation }: { isAdmin: boolean; offerCount: number; onNavigate?: () => void; moderation: boolean }) {
   function link({ path, label, icon: Icon }: typeof sections[number]) {
-    return <NavLink key={path} to={path} end={path === '/app'} onClick={onNavigate}>
+    return <NavLink key={path} to={path} end={path === '/app' || path === '/admin'} onClick={onNavigate}>
       <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
       <span>{label}</span>
       {path === '/offers' && offerCount > 0 && <span className="work-unread" aria-label={offerCount + ' ожидают ответа'}>{offerCount}</span>}
     </NavLink>
   }
 
+  if (moderation) return <nav className="work-nav admin-nav" aria-label="Административная навигация">
+    <div className="work-nav-group"><p>Администрирование</p>{adminSections.map(link)}</div>
+    <div className="work-nav-group"><Link to="/app" onClick={onNavigate}><ArrowLeft size={19} aria-hidden="true" /><span>Рабочее пространство</span></Link></div>
+  </nav>
   return <nav className="work-nav" aria-label="Рабочая навигация">
     <div className="work-nav-group">
       <p>Рабочее пространство</p>
@@ -127,7 +142,7 @@ function AccountMenu({ user, logout }: { user: WorkspaceUser; logout: () => Prom
   </details>
 }
 
-export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logout: () => Promise<void> }) {
+export default function WorkLayout({ user, logout, moderation = false }: { user: WorkspaceUser; logout: () => Promise<void>; moderation?: boolean }) {
   const { pathname } = useLocation()
   const pendingOffers = useApiData<{ count: number }>('/api/offers/pending-count', 5000)
   const notifications = useApiData<{ count: number }>('/api/notifications/unread-count', 5000)
@@ -152,11 +167,11 @@ export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logo
     return () => desktop.removeEventListener('change', onResize)
   }, [])
 
-  return <div className="work-layout">
+  return <div className={moderation ? "work-layout admin-layout" : "work-layout"}>
     <a className="work-skip" href="#work-main">К содержанию</a>
     <aside className="work-sidebar">
-      <Brand className="work-brand" to="/app" aria-label="ADBridge — рабочий обзор" />
-      <WorkspaceNav isAdmin={user.isAdmin} offerCount={offerCount} />
+      <Brand className="work-brand" to={moderation ? "/admin" : "/app"} aria-label="ADBridge — обзор" />
+      <WorkspaceNav isAdmin={user.isAdmin} offerCount={offerCount} moderation={moderation} />
     </aside>
     <div className="work-body">
       <header className="work-topbar">
@@ -166,7 +181,7 @@ export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logo
               drawer.current?.showModal()
               setMenuOpen(true)
             }}><Menu size={21} aria-hidden="true" /></button>
-          <Brand className="work-mobile-brand" to="/app" aria-label="ADBridge — рабочий обзор" />
+          <Brand className="work-mobile-brand" to={moderation ? "/admin" : "/app"} aria-label="ADBridge — обзор" />
           <span>{pageTitle(pathname)}</span>
         </div>
         <div className="work-topbar-actions">
@@ -192,12 +207,12 @@ export default function WorkLayout({ user, logout }: { user: WorkspaceUser; logo
       onClick={event => { if (event.target === event.currentTarget) closeDrawer() }}>
       <div className="work-drawer-panel">
         <div className="work-drawer-heading">
-          <Brand className="work-brand" to="/app" aria-label="ADBridge — рабочий обзор" onClick={closeDrawer} />
+          <Brand className="work-brand" to={moderation ? "/admin" : "/app"} aria-label="ADBridge — обзор" onClick={closeDrawer} />
           <button type="button" className="work-menu-button" onClick={closeDrawer} aria-label="Закрыть рабочее меню">
             <X size={21} aria-hidden="true" />
           </button>
         </div>
-        <WorkspaceNav isAdmin={user.isAdmin} offerCount={offerCount} onNavigate={closeDrawer} />
+        <WorkspaceNav isAdmin={user.isAdmin} offerCount={offerCount} moderation={moderation} onNavigate={closeDrawer} />
       </div>
     </dialog>
   </div>

@@ -21,9 +21,26 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<UserFollow> Follows => Set<UserFollow>();
     public DbSet<WorkspaceNotification> Notifications => Set<WorkspaceNotification>();
 
+    public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
+    public DbSet<ModerationReport> ModerationReports => Set<ModerationReport>();
+    public DbSet<ModerationAction> ModerationActions => Set<ModerationAction>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<UserBlock>(entity =>
+        {
+            entity.HasKey(item => new { item.BlockerId, item.BlockedId });
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(item => item.BlockerId);
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(item => item.BlockedId);
+        });
+        builder.Entity<ModerationReport>(entity =>
+        {
+            entity.HasIndex(item => new { item.Status, item.CreatedAtUtc });
+            entity.HasIndex(item => item.ReporterId);
+            entity.HasIndex(item => item.TargetOwnerId);
+        });
+        builder.Entity<ModerationAction>().HasIndex(item => item.CreatedAtUtc);
         builder.Entity<PhoneChallenge>().HasKey(item => item.Number);
         builder.Entity<AppUser>().HasIndex(item => item.PhoneNumber).IsUnique()
             .HasFilter("PhoneNumberConfirmed = 1 AND PhoneNumber IS NOT NULL");

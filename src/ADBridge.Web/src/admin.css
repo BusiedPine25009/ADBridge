@@ -1,0 +1,33 @@
+.admin-layout .work-nav { gap: 1.15rem; }
+.admin-layout .work-nav a { min-height: 40px; }
+.admin-page { display: grid; min-width: 0; gap: 14px; }
+.admin-page .work-page-heading { margin-bottom: 4px; }
+.admin-page > .button { justify-self: start; }
+.admin-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 12px; }
+.admin-metric { padding: 16px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; }
+.admin-metric span { grid-column: 1 / -1; color: var(--muted); font-size: .875rem; }
+.admin-metric strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.admin-metric:hover { border-color: var(--red); }
+.admin-filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2,minmax(0,1fr)) auto; align-items: end; gap: 12px; padding: 16px; }
+.admin-list { display: grid; gap: 10px; min-width: 0; }
+.admin-row { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 16px; overflow-wrap: anywhere; }
+.admin-row h3, .admin-row p, .admin-record p, .admin-record h2 { margin: 0; }
+.admin-row h3 { font-size: 1rem; }
+.admin-record { display: grid; gap: 10px; padding: 16px; overflow-wrap: anywhere; }
+.admin-record-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.admin-record h2 { font-size: 1.125rem; }
+.admin-record h2 a:hover { color: var(--red); text-decoration: underline; }
+.admin-status-new, .admin-status-restricted, .admin-status-hidden { background: var(--accent-surface); color: var(--red); }
+.admin-status-resolved, .admin-status-active, .admin-status-published { background: var(--success-surface); color: var(--success); }
+.admin-action { min-width: 0; max-width: 100%; }
+.admin-action-form { display: grid; gap: 10px; width: min(100%, 26rem); background: var(--surface-subtle); border: 1px solid var(--line); padding: 12px; border-radius: 8px; }
+.admin-action-form p { margin: 0; font-size: .875rem; }
+.block-confirm { padding: 14px; max-width: 32rem; }
+.report-action { min-width: 0; }
+.report-action dialog[open] form { display: grid; gap: 10px; }
+@media (max-width: 1050px) {
+  .admin-filters, .admin-row { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 600px) {
+  .admin-filters, .admin-row { grid-template-columns: 1fr; }
+}
