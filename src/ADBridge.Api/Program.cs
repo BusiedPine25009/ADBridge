@@ -7,6 +7,7 @@ using ADBridge.Api.Data;
 using ADBridge.Api.Development;
 using ADBridge.Api.Matching;
 using ADBridge.Api.Workspace;
+using ADBridge.Api.Support;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -37,6 +38,7 @@ if (!string.Equals(sqliteSettings.DataSource, ":memory:", StringComparison.Ordin
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
 builder.Services.AddSingleton<PlacementMatcher>();
+builder.Services.AddSingleton<SupportQueue>();
 var photoRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sqliteSettings.DataSource))!, "photos");
 builder.Services.AddSingleton(services => new PhotoStorage(photoRoot, services.GetRequiredService<ILogger<PhotoStorage>>()));
 builder.Services
@@ -63,7 +65,13 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
     options.OnRejected = async (context, ct) => await context.HttpContext.Response.WriteAsJsonAsync(
-        new { message = "Слишком много попыток. Повторите позже." }, ct);
+        new { code = "rate_limited", message = "Слишком много попыток. Повторите позже." }, ct);
+    options.AddPolicy("support-guest", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "local", _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("support-create", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "local", _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 5, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
     options.AddPolicy("phone", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "local", _ => new FixedWindowRateLimiterOptions
         {
@@ -204,7 +212,7 @@ app.MapGet("/api/auth/me", async (HttpContext context, UserManager<AppUser> user
     return Results.Ok(new CurrentUserResponse(true, await ToResponseAsync(user, users)));
 });
 
-var auth = app.MapGroup("/api/auth").AddEndpointFilter(ValidateCsrfAsync);
+var auth = app.MapGroup("/api/auth").AddEndpointFilter(ApiErrorCatalog.WithCodes).AddEndpointFilter(ValidateCsrfAsync);
 auth.MapPhone();
 auth.MapPost("/register", async (RegisterRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn) =>
 {
@@ -265,17 +273,26 @@ auth.MapPost("/logout", async (SignInManager<AppUser> signIn) =>
     return Results.NoContent();
 });
 
-var admin = app.MapGroup("/api/admin").RequireAuthorization(policy => policy.RequireRole("Admin"));
+var admin = app.MapGroup("/api/admin").AddEndpointFilter(ApiErrorCatalog.WithCodes).RequireAuthorization(policy => policy.RequireRole("Admin"));
 admin.MapGet("/health", () => Results.Ok(new { status = "ok", role = "Admin" }));
 admin.MapModerationReads();
-admin.MapGroup("").AddEndpointFilter(ValidateCsrfAsync).MapModerationWrites();
+admin.MapAdminSupportReads();
+var adminWrites = admin.MapGroup("").AddEndpointFilter(ValidateCsrfAsync);
+adminWrites.MapModerationWrites();
+adminWrites.MapAdminSupportWrites();
 
-var workspace = app.MapGroup("/api").RequireAuthorization();
+var guestSupport = app.MapGroup("/api/support/guest").AddEndpointFilter(ApiErrorCatalog.WithCodes).RequireRateLimiting("support-guest");
+guestSupport.MapGuestSupportReads();
+guestSupport.MapGroup("").AddEndpointFilter(ValidateCsrfAsync).MapGuestSupportWrites();
+
+var workspace = app.MapGroup("/api").AddEndpointFilter(ApiErrorCatalog.WithCodes).RequireAuthorization();
 workspace.MapWorkspaceReads();
 workspace.MapReportReads();
+workspace.MapUserSupportReads();
 var writes = workspace.MapGroup("").AddEndpointFilter(ValidateCsrfAsync);
 writes.MapWorkspaceWrites();
 writes.MapReportWrites();
+writes.MapUserSupportWrites();
 
 app.Run();
 

@@ -14,6 +14,8 @@ internal static class ModerationAccess
     public static IResult Denied(AppUser user) => Results.Json(new
     {
         code = "account_restricted",
+        reason = user.RestrictionReason,
+        until = user.RestrictedUntilUtc,
         message = "Доступ к аккаунту ограничен. Причина: " + user.RestrictionReason +
             (user.RestrictedUntilUtc is { } until ? " До " + until.ToString("yyyy-MM-dd HH:mm") + " UTC." : " Срок не установлен.")
     }, statusCode: 403);

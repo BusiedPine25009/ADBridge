@@ -1,3 +1,4 @@
+import { t, useLocale, localizeError } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { restoreRecord } from './trash'
@@ -9,6 +10,7 @@ export default function TrashNotice({ record, motion, onDismiss, onRestored }: {
   onDismiss: () => void
   onRestored: (record: TrashRecord) => void
 }) {
+  useLocale()
   const inFlight = useRef(false)
   const [busy, setBusy] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -37,29 +39,29 @@ export default function TrashNotice({ record, motion, onDismiss, onRestored }: {
       await restoreRecord(record)
       onRestored(record)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Не удалось восстановить запись.')
+      setError(reason instanceof Error ? reason.message : t("Не удалось восстановить запись."))
       setBusy(false)
       inFlight.current = false
     }
   }
 
-  return <aside className="trash-notice work-motion-surface" aria-label="Уведомление корзины" data-motion={motion}
+  return <aside className="trash-notice work-motion-surface" aria-label={t("Уведомление корзины")} data-motion={motion}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocus={() => setFocused(true)} onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
     }}>
     <div className="trash-notice-message">
       <Check size={19} aria-hidden="true" />
-      <div><p role="status">Перемещено в корзину</p><p className="trash-notice-title">{record.title}</p></div>
+      <div><p role="status">{t("Перемещено в корзину")}</p><p className="trash-notice-title">{record.title}</p></div>
     </div>
     <div className="trash-notice-actions">
       <button type="button" className="button button-outline" disabled={busy} onClick={() => void undo()}>
-        {busy ? 'Возвращаем…' : 'Вернуть'}
+        {busy ? t("Возвращаем…") : t("Вернуть")}
       </button>
-      <button type="button" className="trash-notice-close" aria-label="Закрыть уведомление" disabled={busy} onClick={onDismiss}>
+      <button type="button" className="trash-notice-close" aria-label={t("Закрыть уведомление")} disabled={busy} onClick={onDismiss}>
         <X size={18} aria-hidden="true" />
       </button>
     </div>
-    {error && <p role="alert" className="form-error">{error}</p>}
+    {error && <p role="alert" className="form-error">{localizeError(error)}</p>}
   </aside>
 }

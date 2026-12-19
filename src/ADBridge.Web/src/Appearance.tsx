@@ -1,10 +1,11 @@
+import { t, useLocale } from './i18n'
 import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { Moon, Sun } from 'lucide-react'
 import './appearance.css'
 
-const themes = { system: 'Системная', light: 'Светлая', dark: 'Тёмная' } as const
-const textSizes = { normal: 'Обычный', large: 'Крупный', 'very-large': 'Очень крупный' } as const
+const themes = { get system() { return t("Системная") }, get light() { return t("Светлая") }, get dark() { return t("Тёмная") } } as const
+const textSizes = { get normal() { return t("Обычный") }, get large() { return t("Крупный") }, get 'very-large'() { return t("Очень крупный") } } as const
 type Theme = keyof typeof themes
 type TextSize = keyof typeof textSizes
 
@@ -37,6 +38,7 @@ function storePreference(key: string, value: string) {
 }
 
 export function AppearanceProvider({ children }: { children: ReactNode }) {
+  useLocale()
   const root = document.documentElement
   const [theme, setTheme] = useState<Theme>(() => {
     const choice = root.dataset.themeChoice
@@ -80,10 +82,11 @@ function useAppearance() {
 }
 
 export function ThemeToggle() {
+  useLocale()
   const { mode, setTheme } = useAppearance()
   const next = mode === 'dark' ? 'light' : 'dark'
   const Icon = next === 'dark' ? Moon : Sun
-  const label = next === 'dark' ? 'Включить тёмную тему' : 'Включить светлую тему'
+  const label = next === 'dark' ? t("Включить тёмную тему") : t("Включить светлую тему")
 
   return <button type="button" className="theme-toggle" aria-label={label} title={label}
     onClick={() => setTheme(next)}><Icon size={20} aria-hidden="true" /></button>
@@ -96,6 +99,7 @@ function AppearanceOptions<T extends string>({ label, name, options, value, onCh
   value: T
   onChange: (choice: T) => void
 }) {
+  useLocale()
   return <fieldset className="appearance-options">
     <legend>{label}</legend>
     <div>{(Object.keys(options) as T[]).map(choice => <label key={choice}>
@@ -107,16 +111,17 @@ function AppearanceOptions<T extends string>({ label, name, options, value, onCh
 }
 
 export function AppearancePage() {
+  useLocale()
   const { theme, textSize, setTheme, setTextSize } = useAppearance()
 
   return <main className="work-page">
     <div className="work-page-heading"><div>
-      <h1>Внешний вид</h1>
-      <p>Настройки сохраняются в этом браузере.</p>
+      <h1>{t("Внешний вид")}</h1>
+      <p>{t("Настройки сохраняются в этом браузере.")}</p>
     </div></div>
-    <section className="work-panel appearance-panel" aria-label="Настройки внешнего вида">
-      <AppearanceOptions label="Тема" name="theme" options={themes} value={theme} onChange={setTheme} />
-      <AppearanceOptions label="Размер текста" name="text-size" options={textSizes} value={textSize} onChange={setTextSize} />
+    <section className="work-panel appearance-panel" aria-label={t("Настройки внешнего вида")}>
+      <AppearanceOptions label={t("Тема")} name="theme" options={themes} value={theme} onChange={setTheme} />
+      <AppearanceOptions label={t("Размер текста")} name="text-size" options={textSizes} value={textSize} onChange={setTextSize} />
     </section>
   </main>
 }

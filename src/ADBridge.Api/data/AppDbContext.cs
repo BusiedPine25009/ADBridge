@@ -25,10 +25,34 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<ModerationReport> ModerationReports => Set<ModerationReport>();
     public DbSet<ModerationAction> ModerationActions => Set<ModerationAction>();
+    public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<SupportTicket>(entity =>
+        {
+            entity.HasIndex(item => item.Number).IsUnique();
+            entity.HasIndex(item => item.Status);
+            entity.HasOne(item => item.Owner).WithMany().HasForeignKey(item => item.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<SupportMessage>(entity =>
+        {
+            entity.HasOne(item => item.Ticket).WithMany(ticket => ticket.Messages).HasForeignKey(item => item.TicketId);
+            entity.HasIndex(item => new { item.TicketId, item.CreatedAtUtc });
+        });
+        builder.Entity<SupportAttachment>(entity =>
+        {
+            entity.HasKey(item => item.PhotoId);
+            entity.HasOne(item => item.Photo).WithOne().HasForeignKey<SupportAttachment>(item => item.PhotoId);
+            entity.HasOne(item => item.Message).WithMany(message => message.Attachments).HasForeignKey(item => item.MessageId);
+            entity.HasIndex(item => new { item.MessageId, item.Position }).IsUnique();
+        });
+        builder.Entity<SupportEvent>(entity =>
+        {
+            entity.HasOne(item => item.Ticket).WithMany(ticket => ticket.Events).HasForeignKey(item => item.TicketId);
+            entity.HasIndex(item => new { item.TicketId, item.CreatedAtUtc });
+        });
         builder.Entity<UserBlock>(entity =>
         {
             entity.HasKey(item => new { item.BlockerId, item.BlockedId });

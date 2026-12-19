@@ -1,3 +1,4 @@
+import { t, useLocale, localizeError } from './i18n'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiRequest } from './api'
@@ -5,6 +6,7 @@ import { useWriteAction } from './useWriteAction'
 import { DataState, useApiData } from './WorkspaceRecords'
 
 export function PhoneCodeForm({ registration, onVerified }: { registration: boolean; onVerified: () => Promise<void> | void }) {
+  useLocale()
   const [number, setNumber] = useState('')
   const [delivery, setDelivery] = useState<'sms' | 'local'>()
   const action = useWriteAction()
@@ -21,8 +23,8 @@ export function PhoneCodeForm({ registration, onVerified }: { registration: bool
   }
 
   return <form className={registration ? 'auth-form phone-code-form' : 'record-fields'} onSubmit={submit}>
-    <h2>{registration ? 'Регистрация по телефону' : 'Привязать телефон'}</h2>
-    <label>Телефон<input type="tel" name="number" autoComplete="tel" maxLength={40} required
+    <h2>{registration ? t("Регистрация по телефону") : t("Привязать телефон")}</h2>
+    <label>{t("Телефон")}<input type="tel" name="number" autoComplete="tel" maxLength={40} required
       placeholder="+7 700 000 00 00" value={number} disabled={action.busy}
       onChange={event => { setNumber(event.target.value); setDelivery(undefined) }} /></label>
     <div className="record-actions">
@@ -32,29 +34,30 @@ export function PhoneCodeForm({ registration, onVerified }: { registration: bool
             method: 'POST', body: JSON.stringify({ number }),
           })
           setDelivery(result.delivery)
-        })}>{delivery ? 'Запросить новый код' : 'Получить код'}</button>
+        })}>{delivery ? t("Запросить новый код") : t("Получить код")}</button>
     </div>
     {delivery && <>
       <p role="status">{delivery === 'local'
-        ? 'Локальный режим. Код сохранён в папке оператора. SMS не отправлялась.'
-        : 'Код отправлен по SMS. Он действует 5 минут.'}</p>
-      <label>Код подтверждения<input name="code" inputMode="numeric" autoComplete="one-time-code"
+        ? t("Локальный режим. Код сохранён в папке оператора. SMS не отправлялась.")
+        : t("Код отправлен по SMS. Он действует 5 минут.")}</p>
+      <label>{t("Код подтверждения")}<input name="code" inputMode="numeric" autoComplete="one-time-code"
         pattern="[0-9]{6}" maxLength={6} required disabled={action.busy} /></label>
       {registration && <>
-        <label>Имя<input name="name" autoComplete="name" minLength={2} maxLength={80} required /></label>
-        <label>Пароль<input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
+        <label>{t("Имя")}<input name="name" autoComplete="name" minLength={2} maxLength={80} required /></label>
+        <label>{t("Пароль")}<input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
       </>}
     </>}
-    {action.error && <p className="form-error" role="alert">{action.error}</p>}
+    {action.error && <p className="form-error" role="alert">{localizeError(action.error)}</p>}
     {delivery && <div className="record-actions"><button className="button button-red" disabled={action.busy}>
-      {registration ? 'Зарегистрироваться' : 'Подтвердить номер'}
+      {registration ? t("Зарегистрироваться") : t("Подтвердить номер")}
     </button></div>}
   </form>
 }
 
 export function LinkedPhone() {
+  useLocale()
   const query = useApiData<{ number: string | null }>('/api/auth/phone/linked')
   return <DataState query={query}>{data => data.number
-    ? <dl className="record-values"><div><dt>Подтверждённый телефон</dt><dd>{data.number}</dd></div></dl>
+    ? <dl className="record-values"><div><dt>{t("Подтверждённый телефон")}</dt><dd>{data.number}</dd></div></dl>
     : <PhoneCodeForm registration={false} onVerified={query.reload} />}</DataState>
 }

@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useRef, useState } from 'react'
 
 export function useWriteAction() {
@@ -10,7 +11,7 @@ export function useWriteAction() {
     setBusy(true)
     setError('')
     try { await action() }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Не удалось сохранить данные.') }
+    catch (reason) { setError(reason instanceof Error ? reason.message : t("Не удалось сохранить данные.")) }
     finally { setBusy(false); inFlight.current = false }
   }
   return { busy, error, run }

@@ -1,3 +1,4 @@
+import { apiErrorSources } from './api-errors'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '')
 
 
@@ -50,11 +51,19 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, retrie
     }
     if (body?.code === 'account_restricted')
       window.dispatchEvent(new CustomEvent('adbridge:restricted', { detail: body.message }))
-    const details = body?.errors ? Object.values(body.errors).flat().join(' ') : ''
-    const fallback = response.status === 401 ? 'Сессия завершилась. Войдите снова.' : 'Не удалось выполнить запрос.'
-    throw new Error(body?.message || details || body?.detail || fallback)
+    const details = body?.errors ? [...new Set(Object.entries(body.errors).flatMap(([field, messages]) =>
+      (Array.isArray(messages) ? messages : []).map((message, index) =>
+        apiErrorSources[body.errorCodes?.[field]?.[index] ?? field] ?? String(message))))].join('\n') : ''
+    const fallback = response.status === 401 ? 'Сессия завершилась. Войдите снова.' : response.status === 403 ? 'Доступ запрещён.' : response.status === 404 ? 'Запись не найдена.' : 'Не удалось выполнить запрос.'
+    throw new Error((body?.code !== 'account_restricted' && apiErrorSources[body?.errorCode ?? body?.code]) || body?.message || details || body?.detail || fallback)
   }
 
   if (['/api/auth/login', '/api/auth/register', '/api/auth/phone/login', '/api/auth/phone/register', '/api/auth/logout'].includes(path)) tokenRequest = undefined
   return body as T
+}
+
+export async function apiBlob(path: string, headers?: Record<string, string>, signal?: AbortSignal) {
+  const response = await fetchApi(path, { headers, signal })
+  if (!response.ok) throw new Error('Фото недоступно.')
+  return response.blob()
 }

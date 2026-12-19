@@ -1,3 +1,4 @@
+import { t, useLocale, localizeError } from './i18n'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowLeft, ArrowUpRight, Check, Star } from 'lucide-react'
@@ -20,6 +21,7 @@ type Deal = {
 }
 
 function ReviewForm({ endpoint, refresh }: { endpoint: string; refresh: () => void }) {
+  useLocale()
   const action = useWriteAction()
   const [rating, setRating] = useState(0)
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -34,31 +36,30 @@ function ReviewForm({ endpoint, refresh }: { endpoint: string; refresh: () => vo
   }
   return <form className="record-fields deal-review-form" onSubmit={submit}>
     <fieldset className="deal-rating-field">
-      <legend>Оценка</legend>
+      <legend>{t("Оценка")}</legend>
       <div className="deal-rating-options">
         {[1, 2, 3, 4, 5].map(value => <label className="deal-rating-choice" key={value}>
-          <input type="radio" name="rating" value={value} aria-label={value + ' из 5'} checked={rating === value}
+          <input type="radio" name="rating" value={value} aria-label={value + t(" из 5")} checked={rating === value}
             onChange={() => setRating(value)} required disabled={action.busy} />
           <Star fill={rating >= value ? 'currentColor' : 'none'} className={rating >= value ? 'deal-star-selected' : ''} aria-hidden="true" />
         </label>)}
-        <span className="record-meta">{rating ? rating + ' из 5' : 'Выберите оценку'}</span>
+        <span className="record-meta">{rating ? rating + t(" из 5") : t("Выберите оценку")}</span>
       </div>
     </fieldset>
-    <label>Короткий отзыв<textarea name="text" required maxLength={600} rows={3} disabled={action.busy} /></label>
-    {action.error && <p className="form-error" role="alert">{action.error}</p>}
-    <div className="record-actions"><button className="button button-red" disabled={action.busy}>Оставить отзыв</button></div>
+    <label>{t("Короткий отзыв")}<textarea name="text" required maxLength={600} rows={3} disabled={action.busy} /></label>
+    {action.error && <p className="form-error" role="alert">{localizeError(action.error)}</p>}
+    <div className="record-actions"><button className="button button-red" disabled={action.busy}>{t("Оставить отзыв")}</button></div>
   </form>
 }
 
 function CancelDeal({ endpoint, onDone }: { endpoint: string; onDone: () => void }) {
+  useLocale()
   const opener = useRef<HTMLButtonElement>(null)
   const modal = useRef<HTMLDialogElement>(null)
   const title = useId()
   const action = useWriteAction()
   return <>
-    <button type="button" className="button button-outline" ref={opener} onClick={() => modal.current?.showModal()}>
-      Отменить сделку
-    </button>
+    <button type="button" className="button button-outline" ref={opener} onClick={() => modal.current?.showModal()}>{t("Отменить сделку")}</button>
     <dialog ref={modal} className="record-confirm work-motion-surface deal-dialog" data-motion="true"
       aria-labelledby={title} onCancel={event => { if (action.busy) event.preventDefault() }}
       onClose={() => opener.current?.focus()}>
@@ -71,13 +72,13 @@ function CancelDeal({ endpoint, onDone }: { endpoint: string; onDone: () => void
           onDone()
         })
       }}>
-        <h2 id={title}>Отменить сделку?</h2>
-        <p>Другая сторона получит уведомление и увидит причину в чате. Сделка перейдёт в историю вместе с условиями, перепиской и вложениями.</p>
-        <label>Причина отмены<textarea name="reason" required maxLength={600} rows={4} disabled={action.busy} /></label>
-        {action.error && <p className="form-error" role="alert">{action.error}</p>}
+        <h2 id={title}>{t("Отменить сделку?")}</h2>
+        <p>{t("Другая сторона получит уведомление и увидит причину в чате. Сделка перейдёт в историю вместе с условиями, перепиской и вложениями.")}</p>
+        <label>{t("Причина отмены")}<textarea name="reason" required maxLength={600} rows={4} disabled={action.busy} /></label>
+        {action.error && <p className="form-error" role="alert">{localizeError(action.error)}</p>}
         <div className="record-actions">
-          <button type="button" className="button button-outline" disabled={action.busy} onClick={() => modal.current?.close()}>Оставить сделку</button>
-          <button type="submit" className="button button-red" disabled={action.busy}>Подтвердить отмену</button>
+          <button type="button" className="button button-outline" disabled={action.busy} onClick={() => modal.current?.close()}>{t("Оставить сделку")}</button>
+          <button type="submit" className="button button-red" disabled={action.busy}>{t("Подтвердить отмену")}</button>
         </div>
       </form>
     </dialog>
@@ -85,23 +86,25 @@ function CancelDeal({ endpoint, onDone }: { endpoint: string; onDone: () => void
 }
 
 function DealReviewSection({ deal, endpoint, refresh }: { deal: Deal; endpoint: string; refresh: () => void }) {
+  useLocale()
   const [open, setOpen] = useState(false)
   const reviewForm = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (open) reviewForm.current?.querySelector<HTMLInputElement>('input[name=rating]')?.focus()
   }, [open])
   return <section id="deal-review" className="work-panel deal-panel">
-    <h2>Отзыв о партнёре</h2>
-    {deal.review ? <div role="status"><strong>Отзыв опубликован · {deal.review.rating} из 5</strong>
+    <h2>{t("Отзыв о партнёре")}</h2>
+    {deal.review ? <div role="status"><strong>{t("Отзыв опубликован · ")}{deal.review.rating}{t(" из 5")}</strong>
       <p className="record-description">{deal.review.text}</p></div>
-      : deal.cancelledAt ? <p>Отзывы доступны участникам завершённых сделок.</p>
-      : !deal.completed ? <p>Оставить отзыв можно после приёмки размещения.</p>
+      : deal.cancelledAt ? <p>{t("Отзывы доступны участникам завершённых сделок.")}</p>
+      : !deal.completed ? <p>{t("Оставить отзыв можно после приёмки размещения.")}</p>
       : open ? <div ref={reviewForm}><ReviewForm endpoint={endpoint} refresh={refresh} /></div>
-      : <button type="button" className="button button-red" onClick={() => setOpen(true)}>Оставить отзыв</button>}
+      : <button type="button" className="button button-red" onClick={() => setOpen(true)}>{t("Оставить отзыв")}</button>}
   </section>
 }
 
 export function DealPage() {
+  useLocale()
   const { id } = useParams()
   const endpoint = '/api/deals/' + id
   const query = useApiData<Deal>(endpoint, 4000)
@@ -124,22 +127,22 @@ export function DealPage() {
   }
 
   return <main className="work-page deal-page work-screen" key={id}>
-    <Link className="records-back" to="/deals"><ArrowLeft size={16} aria-hidden="true" />К сделкам</Link>
+    <Link className="records-back" to="/deals"><ArrowLeft size={16} aria-hidden="true" />{t("К сделкам")}</Link>
     <DataState query={query}>{deal => {
       const latest = deal.submissions.at(-1)
       const active = !deal.cancelledAt && !deal.completed
       const pending = active && latest && !latest.decision
       return <>
         <div className="work-page-heading"><div><h1>{deal.placementTitle}</h1>
-          {deal.partner && <p>{deal.incoming ? 'Рекламодатель' : 'Владелец площадки'} ·{' '}
+          {deal.partner && <p>{deal.incoming ? t("Рекламодатель") : t("Владелец площадки")} ·{' '}
             <Link className="work-text-link" to={'/profiles/' + deal.partner.id}>{deal.partner.name} <ArrowUpRight size={15} aria-hidden="true" /></Link>
           </p>}</div>
           <div className="deal-list-status deal-heading-actions">
             <span className={'work-status-pill' + (deal.completed ? ' work-status-active' : pending ? ' deal-status-review' : '')}>
-              {deal.cancelledAt ? 'Отменена' : deal.completed ? 'Завершена' : pending ? 'На проверке' : 'В работе'}
+              {deal.cancelledAt ? t("Отменена") : deal.completed ? t("Завершена") : pending ? t("На проверке") : t("В работе")}
             </span>
             {active && deal.incoming && !pending && id && <SubmitResult choices={[{ id, placementTitle: deal.placementTitle, startDate: deal.startDate, endDate: deal.endDate }]} refresh={afterDecision} />}
-            <Link className="button button-outline" to={'/chats/' + id}>К чату</Link>
+            <Link className="button button-outline" to={'/chats/' + id}>{t("К чату")}</Link>
             {active && <CancelDeal endpoint={endpoint} onDone={query.reload} />}
           </div>
         </div>
@@ -147,43 +150,43 @@ export function DealPage() {
           <div className="deal-stack">
             {deal.completed && <section className="work-panel deal-success" role="status">
               <span className="deal-success-icon"><Check aria-hidden="true" /></span>
-              <div><h2 ref={successHeading} tabIndex={-1}>Поздравляем! Сделка успешно завершена</h2>
-                {!deal.review && <p>Оцените работу партнёра. <a className="work-text-link" href="#deal-review">Оставить отзыв <ArrowUpRight size={15} aria-hidden="true" /></a></p>}
+              <div><h2 ref={successHeading} tabIndex={-1}>{t("Поздравляем! Сделка успешно завершена")}</h2>
+                {!deal.review && <p>{t("Оцените работу партнёра. ")}<a className="work-text-link" href="#deal-review">{t("Оставить отзыв ")}<ArrowUpRight size={15} aria-hidden="true" /></a></p>}
               </div>
             </section>}
             <section className="work-panel deal-panel">
-              <h2>Условия</h2>
+              <h2>{t("Условия")}</h2>
               {(deal.placementDeleted || deal.requestDeleted) && <p className="record-message">
-                {deal.placementDeleted && 'Площадка удалена.'}{deal.requestDeleted && ' Заявка удалена.'}
+                {deal.placementDeleted && t("Площадка удалена.")}{deal.requestDeleted && t(" Заявка удалена.")}
               </p>}
               {deal.cancelledAt && <p className="record-message">
-                {deal.cancelledByMe ? 'Вы отменили сделку' : 'Другой участник отменил сделку'} · {formatTimestamp(deal.cancelledAt)}.
+                {deal.cancelledByMe ? t("Вы отменили сделку") : t("Другой участник отменил сделку")} · {formatTimestamp(deal.cancelledAt)}.
                 {' '}{deal.cancellationReason}
               </p>}
               <dl className="record-values">
-                <div><dt>Согласованная сумма</dt><dd>{formatMoney(deal.amountKzt)}</dd></div>
-                <div><dt>Период</dt><dd>{formatPeriod(deal.startDate, deal.endDate)}</dd></div>
+                <div><dt>{t("Согласованная сумма")}</dt><dd>{formatMoney(deal.amountKzt)}</dd></div>
+                <div><dt>{t("Период")}</dt><dd>{formatPeriod(deal.startDate, deal.endDate)}</dd></div>
               </dl>
               {deal.comment && <p className="record-description">{deal.comment}</p>}
             </section>
             <section className="work-panel deal-panel">
-              <h2 ref={heading} tabIndex={-1}>Подтверждение размещения</h2>
+              <h2 ref={heading} tabIndex={-1}>{t("Подтверждение размещения")}</h2>
               <ol className="deal-history">
-                <li><strong>Предложение принято</strong><time dateTime={deal.acceptedAt}>{formatTimestamp(deal.acceptedAt)}</time></li>
+                <li><strong>{t("Предложение принято")}</strong><time dateTime={deal.acceptedAt}>{formatTimestamp(deal.acceptedAt)}</time></li>
                 {deal.submissions.map(item => <li key={item.id}>
-                  <strong>Результат отправлен</strong><time dateTime={item.submittedAt}>{formatTimestamp(item.submittedAt)}</time>
+                  <strong>{t("Результат отправлен")}</strong><time dateTime={item.submittedAt}>{formatTimestamp(item.submittedAt)}</time>
                   <ResultContents item={item} />
                   {item.decidedAt && <div className="deal-decision">
-                    <strong>{item.decision === 'accepted' ? 'Результат принят' : 'Возвращено на доработку'}</strong>
+                    <strong>{item.decision === 'accepted' ? t("Результат принят") : t("Возвращено на доработку")}</strong>
                     <time dateTime={item.decidedAt}>{formatTimestamp(item.decidedAt)}</time>
                     {item.feedback && <p className="record-description">{item.feedback}</p>}
                   </div>}
                 </li>)}
               </ol>
               {pending && !deal.incoming && <DecisionButtons endpoint={endpoint} id={latest.id} dealTitle={deal.placementTitle} refresh={afterDecision} key={latest.id} />}
-              {pending && deal.incoming && <p role="status">Результат ожидает проверки рекламодателем.</p>}
-              {active && !pending && deal.incoming && <p>{latest ? 'Исправьте замечания и сдайте работу повторно.' : 'Когда размещение будет готово, нажмите «Сдать работу».'}</p>}
-              {!latest && !deal.incoming && !deal.cancelledAt && <p>Результат ещё не отправлен.</p>}
+              {pending && deal.incoming && <p role="status">{t("Результат ожидает проверки рекламодателем.")}</p>}
+              {active && !pending && deal.incoming && <p>{latest ? t("Исправьте замечания и сдайте работу повторно.") : t("Когда размещение будет готово, нажмите «Сдать работу».")}</p>}
+              {!latest && !deal.incoming && !deal.cancelledAt && <p>{t("Результат ещё не отправлен.")}</p>}
             </section>
             <DealReviewSection deal={deal} endpoint={endpoint} refresh={query.reload} key={endpoint} />
           </div>

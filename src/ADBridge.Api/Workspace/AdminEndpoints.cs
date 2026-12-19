@@ -41,7 +41,8 @@ internal static class AdminEndpoints
             placements = await db.Placements.CountAsync(item => item.IsPublished && !item.IsArchived && item.DeletedAtUtc == null && item.ModerationReason == null, ct),
             requests = await db.AdRequests.CountAsync(item => item.PublishedAtUtc != null && !item.IsCancelled && !item.IsArchived && item.DeletedAtUtc == null && item.ModerationReason == null, ct),
             deals = await db.PlacementDeals.CountAsync(item => item.CompletedAtUtc == null && item.CancelledAtUtc == null, ct),
-            actions = await db.ModerationActions.CountAsync(ct)
+            actions = await db.ModerationActions.CountAsync(ct),
+            support = await db.SupportTickets.CountAsync(item => item.Status == "new" || item.Status == "review" || item.Status == "waiting", ct)
         });
     }
 

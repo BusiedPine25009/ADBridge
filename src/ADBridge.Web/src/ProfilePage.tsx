@@ -1,3 +1,4 @@
+import { t, useLocale, locale, localizeError } from './i18n'
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowUpRight, Pencil, Plus, Star } from 'lucide-react'
@@ -31,6 +32,7 @@ function writePhoto(form: FormData, photos: EditablePhoto[]) {
 function ProfileEditor({ account, done, close }: {
   account: Account; done: (profile: ProfileIdentity) => void; close: () => void
 }) {
+  useLocale()
   const [photos, setPhotos] = useState<EditablePhoto[]>(account.avatarId ? [{ id: account.avatarId }] : [])
   const [photoError, setPhotoError] = useState('')
   const action = useWriteAction()
@@ -47,15 +49,15 @@ function ProfileEditor({ account, done, close }: {
   }
 
   return <form className="record-fields deal-form" onSubmit={submit}>
-    <label>Отображаемое имя<input name="name" required minLength={2} maxLength={80} defaultValue={account.name} disabled={action.busy} /></label>
-    <label>Город<input name="city" maxLength={100} defaultValue={account.city ?? ''} disabled={action.busy} /></label>
-    <label>О себе<textarea name="description" rows={3} maxLength={500} defaultValue={account.description ?? ''} disabled={action.busy} /></label>
+    <label>{t("Отображаемое имя")}<input name="name" required minLength={2} maxLength={80} defaultValue={account.name} disabled={action.busy} /></label>
+    <label>{t("Город")}<input name="city" maxLength={100} defaultValue={account.city ?? ''} disabled={action.busy} /></label>
+    <label>{t("О себе")}<textarea name="description" rows={3} maxLength={500} defaultValue={account.description ?? ''} disabled={action.busy} /></label>
     <PhotoEditor photos={photos} onChange={value => { setPhotos(value); setPhotoError('') }} error={photoError} onError={setPhotoError}
-      limit={1} title="Аватар" disabled={action.busy} urlFor={sharedPhotoUrl} />
-    {action.error && <p className="form-error" role="alert">{action.error}</p>}
+      limit={1} title={t("Аватар")} disabled={action.busy} urlFor={sharedPhotoUrl} />
+    {action.error && <p className="form-error" role="alert">{localizeError(action.error)}</p>}
     <div className="record-actions">
-      <button className="button button-red" disabled={action.busy}>Сохранить</button>
-      <button type="button" className="button button-outline" disabled={action.busy} onClick={close}>Отмена</button>
+      <button className="button button-red" disabled={action.busy}>{t("Сохранить")}</button>
+      <button type="button" className="button button-outline" disabled={action.busy} onClick={close}>{t("Отмена")}</button>
     </div>
   </form>
 }
@@ -63,6 +65,7 @@ function ProfileEditor({ account, done, close }: {
 function PortfolioEditor({ entry, placements, done, close }: {
   entry: Portfolio | null; placements: Site[]; done: () => void; close: () => void
 }) {
+  useLocale()
   const id = useRef(entry?.id)
   const [photos, setPhotos] = useState<EditablePhoto[]>(entry?.photoId ? [{ id: entry.photoId }] : [])
   const [photoError, setPhotoError] = useState('')
@@ -81,20 +84,20 @@ function PortfolioEditor({ entry, placements, done, close }: {
   }
 
   return <form className="work-panel deal-panel record-fields" onSubmit={submit}>
-    <h3>{entry ? 'Редактировать работу' : 'Новая работа'}</h3>
-    <p>Публикуйте материалы и логотипы брендов с разрешения правообладателя.</p>
-    <label>Название работы<input name="title" maxLength={120} required defaultValue={entry?.title ?? ''} disabled={action.busy} /></label>
-    <label>Описание работы<textarea name="description" maxLength={1000} rows={3} defaultValue={entry?.description ?? ''} disabled={action.busy} /></label>
-    <label>Опубликованная площадка<select name="placementId" defaultValue={entry?.placementId ?? ''} disabled={action.busy}>
-      <option value="">Без ссылки на площадку</option>
+    <h3>{entry ? t("Редактировать работу") : t("Новая работа")}</h3>
+    <p>{t("Публикуйте материалы и логотипы брендов с разрешения правообладателя.")}</p>
+    <label>{t("Название работы")}<input name="title" maxLength={120} required defaultValue={entry?.title ?? ''} disabled={action.busy} /></label>
+    <label>{t("Описание работы")}<textarea name="description" maxLength={1000} rows={3} defaultValue={entry?.description ?? ''} disabled={action.busy} /></label>
+    <label>{t("Опубликованная площадка")}<select name="placementId" defaultValue={entry?.placementId ?? ''} disabled={action.busy}>
+      <option value="">{t("Без ссылки на площадку")}</option>
       {placements.map(site => <option value={site.id} key={site.id}>{site.title}</option>)}
     </select></label>
     <PhotoEditor photos={photos} onChange={value => { setPhotos(value); setPhotoError('') }} error={photoError} onError={setPhotoError}
-      limit={1} title="Фото работы" disabled={action.busy} urlFor={sharedPhotoUrl} />
-    {action.error && <p className="form-error" role="alert">{action.error}</p>}
+      limit={1} title={t("Фото работы")} disabled={action.busy} urlFor={sharedPhotoUrl} />
+    {action.error && <p className="form-error" role="alert">{localizeError(action.error)}</p>}
     <div className="record-actions">
-      <button className="button button-red" disabled={action.busy}>Сохранить работу</button>
-      <button type="button" className="button button-outline" disabled={action.busy} onClick={close}>Отмена</button>
+      <button className="button button-red" disabled={action.busy}>{t("Сохранить работу")}</button>
+      <button type="button" className="button button-outline" disabled={action.busy} onClick={close}>{t("Отмена")}</button>
     </div>
   </form>
 }
@@ -102,20 +105,21 @@ function PortfolioEditor({ entry, placements, done, close }: {
 function PortfolioCard({ entry, editable, edit, changed }: {
   entry: Portfolio; editable: boolean; edit: () => void; changed: () => void
 }) {
+  useLocale()
   const action = useWriteAction()
   const [confirm, setConfirm] = useState(false)
   const [motion, setMotion] = useState(false)
   return <article className="record-card work-interactive-card">
     {entry.photoId && <a className="placement-cover" href={sharedPhotoUrl(entry.photoId)} target="_blank" rel="noreferrer"
-      aria-label={'Открыть фото работы ' + entry.title}><img src={sharedPhotoUrl(entry.photoId)} alt="" loading="lazy" /></a>}
+      aria-label={t("Открыть фото работы ") + entry.title}><img src={sharedPhotoUrl(entry.photoId)} alt="" loading="lazy" /></a>}
     <h3>{entry.title}</h3>
     {entry.description && <p className="record-description">{entry.description}</p>}
-    {entry.placementId && <Link className="work-text-link" to={'/catalog/' + entry.placementId}>К площадке <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+    {entry.placementId && <Link className="work-text-link" to={'/catalog/' + entry.placementId}>{t("К площадке ")}<ArrowUpRight size={15} aria-hidden="true" /></Link>}
     {editable && <div className="record-actions">
-      <button className="button button-outline" onClick={edit}>Редактировать</button>
-      <button className="button button-outline" onClick={event => { setMotion(event.detail > 0); setConfirm(true) }}>Удалить работу</button>
+      <button className="button button-outline" onClick={edit}>{t("Редактировать")}</button>
+      <button className="button button-outline" onClick={event => { setMotion(event.detail > 0); setConfirm(true) }}>{t("Удалить работу")}</button>
     </div>}
-    {action.error && !confirm && <p className="form-error" role="alert">{action.error}</p>}
+    {action.error && !confirm && <p className="form-error" role="alert">{localizeError(action.error)}</p>}
     {confirm && <RecordConfirmDialog action="portfolio" busy={action.busy} motion={motion} error={action.error}
       onDismiss={() => setConfirm(false)}
       onConfirm={() => void action.run(async () => {
@@ -127,6 +131,7 @@ function PortfolioCard({ entry, editable, edit, changed }: {
 }
 
 export function ProfilePage({ user, onProfileChange }: { user?: WorkspaceUser; onProfileChange?: (profile: ProfileIdentity) => void }) {
+  useLocale()
   const { id } = useParams()
   const own = !!user
   const query = useApiData<Profile>('/api/profiles/' + (own ? 'me' : encodeURIComponent(id ?? '')))
@@ -146,11 +151,10 @@ export function ProfilePage({ user, onProfileChange }: { user?: WorkspaceUser; o
   }
   return <main className="work-page work-screen profile-page">
     <div className="work-page-heading">
-      <h1>{own ? 'Личный кабинет' : 'Профиль'}</h1>
+      <h1>{own ? t("Личный кабинет") : t("Профиль")}</h1>
       {own && !editing && query.state.status === 'ready' && <button className="button button-outline"
         ref={profileButton} onClick={() => setEditProfile(true)}>
-        <Pencil size={16} aria-hidden="true" />Редактировать профиль
-      </button>}
+        <Pencil size={16} aria-hidden="true" />{t("Редактировать профиль")}</button>}
     </div>
     <DataState query={query}>{profile => {
       const entries = editing ? profile.entries : profile.entries.filter(entry => entry.photoId || entry.placementId)
@@ -161,14 +165,14 @@ export function ProfilePage({ user, onProfileChange }: { user?: WorkspaceUser; o
           <div><h2>{profile.account.name}</h2>{profile.account.city && <p>{profile.account.city}</p>}</div>
         </div>
         <dl className="profile-follow-counts">
-          <div><dt>Подписчики</dt><dd>{profile.followerCount}</dd></div>
-          <div><dt>Подписки</dt><dd>{profile.followingCount}</dd></div>
+          <div><dt>{t("Подписчики")}</dt><dd>{profile.followerCount}</dd></div>
+          <div><dt>{t("Подписки")}</dt><dd>{profile.followingCount}</dd></div>
         </dl>
         {profile.account.description && <p className="record-description">{profile.account.description}</p>}
         {profile.rating ? <p className="profile-rating"><Star size={16} aria-hidden="true" />
-          <strong>{profile.rating.average.toLocaleString('ru', { maximumFractionDigits: 2 })} из 5</strong>
-          <span>Оценок · {profile.rating.count}</span>
-        </p> : <p>Оценок пока нет.</p>}
+          <strong>{profile.rating.average.toLocaleString(locale(), { maximumFractionDigits: 2 })}{t(" из 5")}</strong>
+          <span>{t("Оценок · ")}{profile.rating.count}</span>
+        </p> : <p>{t("Оценок пока нет.")}</p>}
         {!own && !profile.isMine && <div className="record-actions record-actions-aligned">
           <FollowButton id={profile.account.id} following={profile.isFollowing} changed={query.reload} />
           <ReportButton kind="profile" id={profile.account.id} />
@@ -181,35 +185,35 @@ export function ProfilePage({ user, onProfileChange }: { user?: WorkspaceUser; o
         }} />}
       </section>
       <section className="profile-section">
-        <div className="profile-section-heading"><h2>Портфолио</h2>
+        <div className="profile-section-heading"><h2>{t("Портфолио")}</h2>
           {editing && <button ref={portfolioButton} className="button button-outline" aria-expanded={editEntry !== undefined}
-            onClick={() => setEditEntry(null)}><Plus size={16} aria-hidden="true" />Добавить работу</button>}
+            onClick={() => setEditEntry(null)}><Plus size={16} aria-hidden="true" />{t("Добавить работу")}</button>}
         </div>
         {editEntry !== undefined && <PortfolioEditor entry={editEntry} placements={profile.placements} key={editEntry?.id ?? 'new'}
           close={closePortfolio} done={() => { closePortfolio(); query.reload() }} />}
         {entries.length > 0 ? <div className="record-grid">
           {entries.map(entry => <PortfolioCard key={entry.id} entry={entry} editable={editing}
             edit={() => setEditEntry(entry)} changed={query.reload} />)}
-        </div> : <p className="record-message">Работ пока нет.</p>}
+        </div> : <p className="record-message">{t("Работ пока нет.")}</p>}
       </section>
       <section className="profile-section">
-        <h2>Опубликованные площадки</h2>
+        <h2>{t("Опубликованные площадки")}</h2>
         {profile.placements.length ? <div className="record-grid">
           {profile.placements.map(site => <article className="record-card work-interactive-card" key={site.id}>
             <PlacementCover id={site.coverId ?? undefined} />
             <h3><Link to={'/catalog/' + site.id}>{site.title} <ArrowUpRight size={16} aria-hidden="true" /></Link></h3>
             {site.city && <p>{site.city}</p>}
           </article>)}
-        </div> : <p className="record-message">Опубликованных площадок пока нет.</p>}
+        </div> : <p className="record-message">{t("Опубликованных площадок пока нет.")}</p>}
       </section>
       <section className="profile-section">
-        <h2>Отзывы</h2>
+        <h2>{t("Отзывы")}</h2>
         {profile.reviews.length ? <div className="record-grid">
           {profile.reviews.map((review, index) => <article className="record-card" key={review.authorId + '-' + index}>
             <Link className="work-text-link" to={'/profiles/' + review.authorId}>{review.author}</Link>
-            <strong>{review.rating} из 5</strong><p className="record-description">{review.text}</p>
+            <strong>{review.rating}{t(" из 5")}</strong><p className="record-description">{review.text}</p>
           </article>)}
-        </div> : <p className="record-message">Отзывов пока нет.</p>}
+        </div> : <p className="record-message">{t("Отзывов пока нет.")}</p>}
       </section>
     </>}}</DataState>
   </main>

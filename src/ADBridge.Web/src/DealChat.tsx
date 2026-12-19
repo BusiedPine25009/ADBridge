@@ -1,3 +1,4 @@
+import { t, useLocale, locale, localizeError, systemMessage } from './i18n'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { FileText, Paperclip, Send, X } from 'lucide-react'
@@ -8,22 +9,23 @@ import { DecisionButtons, ResultContents, SubmitResult } from './DealResultActio
 import type { DealChoice, Submission } from './DealResultActions'
 
 type Attachment = { id: string; name: string; contentType: string }
-type Message = { id: number; dealId: string; dealTitle: string | null; isSystem: boolean; text: string; name: string; mine: boolean; sentAt: string; attachments: Attachment[] }
+type Message = { id: number; dealId: string; dealTitle: string | null; isSystem: boolean; systemCode?: string; systemReason?: string; text: string; name: string; mine: boolean; sentAt: string; attachments: Attachment[] }
 type MessagePage = { items: Message[]; hasMore: boolean }
 type ChatWork = DealChoice & { incoming: boolean; completed: boolean; cancelled: boolean; canSubmit: boolean; canDecide: boolean; submissions: Submission[] }
 type TimelineEntry = { kind: 'message'; item: Message; time: string } | { kind: 'work'; deal: ChatWork; item: Submission; time: string }
 const emptyWork: ChatWork[] = []
-const timestamp = new Intl.DateTimeFormat('ru', { dateStyle: 'short', timeStyle: 'short' })
-export const formatTimestamp = (date: string) => timestamp.format(new Date(date))
-const dayFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'long' })
-const timeFormat = new Intl.DateTimeFormat('ru', { hour: 'numeric', minute: 'numeric' })
-const messageError = (error: unknown) => error instanceof Error ? error.message : 'Не удалось обновить чат.'
+const timestamp = () => new Intl.DateTimeFormat(locale(), { dateStyle: 'short', timeStyle: 'short' })
+export const formatTimestamp = (date: string) => timestamp().format(new Date(date))
+const dayFormat = () => new Intl.DateTimeFormat(locale(), { dateStyle: 'long' })
+const timeFormat = () => new Intl.DateTimeFormat(locale(), { hour: 'numeric', minute: 'numeric' })
+const messageError = (error: unknown) => error instanceof Error ? error.message : t("Не удалось обновить чат.")
 
 function nearEnd(list: HTMLDivElement) {
   return list.scrollHeight - list.scrollTop - list.clientHeight < 36
 }
 
 export function DealChat({ chatId }: { chatId: string }) {
+  useLocale()
   const endpoint = '/api/deals/' + chatId
   const work = useApiData<ChatWork[]>('/api/chats/' + chatId + '/work', 2500)
   const workDeals = work.state.status === 'ready' ? work.state.data : emptyWork
@@ -198,24 +200,24 @@ export function DealChat({ chatId }: { chatId: string }) {
     setNewBelow(false)
   }
 
-  return <section className="deal-panel" aria-label="Чат сделки">
+  return <section className="deal-panel" aria-label={t("Чат сделки")}>
     {hasOlder && <button className="button button-outline" disabled={olderBusy} onClick={() => void earlier()}>
-      {olderBusy ? 'Загружаем…' : 'Загрузить предыдущие сообщения'}
+      {olderBusy ? t("Загружаем…") : t("Загрузить предыдущие сообщения")}
     </button>}
-    {loading && <p role="status">Загружаем сообщения…</p>}
-    {loadError && <div className="deal-retry" role="alert"><p>{loadError}</p>
-      <button className="button button-outline" onClick={() => setPollVersion(version => version + 1)}>Обновить чат</button></div>}
-    <div className="deal-messages" ref={area} tabIndex={0} aria-label="История сообщений"
+    {loading && <p role="status">{t("Загружаем сообщения…")}</p>}
+    {loadError && <div className="deal-retry" role="alert"><p>{localizeError(loadError)}</p>
+      <button className="button button-outline" onClick={() => setPollVersion(version => version + 1)}>{t("Обновить чат")}</button></div>}
+    <div className="deal-messages" ref={area} tabIndex={0} aria-label={t("История сообщений")}
       onScroll={event => {
         atBottom.current = nearEnd(event.currentTarget)
         if (atBottom.current) { setNewBelow(false); markRead() }
       }}>
-      {!loading && !loadError && timeline.length === 0 && <p>Сообщений пока нет.</p>}
+      {!loading && !loadError && timeline.length === 0 && <p>{t("Сообщений пока нет.")}</p>}
       <ol aria-live="polite" aria-relevant="additions">
         {timeline.map((entry, index) => {
           const date = new Date(entry.time)
-          const day = dayFormat.format(date)
-          const showDay = index === 0 || dayFormat.format(new Date(timeline[index - 1].time)) !== day
+          const day = dayFormat().format(date)
+          const showDay = index === 0 || dayFormat().format(new Date(timeline[index - 1].time)) !== day
           return entry.kind === 'message' ? <MessageBubble key={'message-' + entry.item.id} item={entry.item} date={date} day={day}
             showDay={showDay} animated={animated.includes(entry.item.id)} />
             : <ChatResultCard key={'work-' + entry.item.id} deal={entry.deal} item={entry.item} day={day} showDay={showDay} refresh={refreshWork} />
@@ -223,42 +225,40 @@ export function DealChat({ chatId }: { chatId: string }) {
       </ol>
       <div ref={readMarker} className="deal-read-marker" aria-hidden="true" />
     </div>
-    {newBelow && <button className="button button-outline" onClick={latest}>К новым сообщениям</button>}
-    {work.state.status === 'error' && <div className="deal-retry" role="alert"><p>{work.state.message}</p>
-      <button type="button" className="button button-outline" onClick={work.reload}>Обновить результаты</button></div>}
+    {newBelow && <button className="button button-outline" onClick={latest}>{t("К новым сообщениям")}</button>}
+    {work.state.status === 'error' && <div className="deal-retry" role="alert"><p>{localizeError(work.state.message)}</p>
+      <button type="button" className="button button-outline" onClick={work.reload}>{t("Обновить результаты")}</button></div>}
     <div className="chat-work-actions"><SubmitResult choices={eligible} refresh={refreshWork} /></div>
     <form onSubmit={send} className="record-fields">
       {files.length > 0 && <div className="chat-previews">{files.map((file, index) => <div key={index}>
         <FilePreview file={file} />
-        <button type="button" className="button button-outline" aria-label={'Убрать ' + file.name}
+        <button type="button" className="button button-outline" aria-label={t("Убрать ") + file.name}
           disabled={busy || !!sendError} onClick={() => setFiles(items => items.filter((_, pos) => pos !== index))}><X size={15} /></button>
       </div>)}</div>}
-      {fileError && <p className="form-error" role="alert">{fileError}</p>}
-      {sendError && <p className="form-error" role="alert">{sendError}{' '}
-        <button type="button" className="work-text-link" onClick={() => { pending.current = undefined; setSendError('') }}>
-          Изменить черновик
-        </button></p>}
+      {fileError && <p className="form-error" role="alert">{localizeError(fileError)}</p>}
+      {sendError && <p className="form-error" role="alert">{localizeError(sendError)}{' '}
+        <button type="button" className="work-text-link" onClick={() => { pending.current = undefined; setSendError('') }}>{t("Изменить черновик")}</button></p>}
       <div className="chat-compose">
-        <label className="button button-outline chat-file-picker" title="Прикрепить до трёх файлов по 5 МБ">
+        <label className="button button-outline chat-file-picker" title={t("Прикрепить до трёх файлов по 5 МБ")}>
           <Paperclip size={18} aria-hidden="true" />
-          <input type="file" aria-label="Прикрепить файлы" multiple accept="image/jpeg,image/png,image/webp,application/pdf"
+          <input type="file" aria-label={t("Прикрепить файлы")} multiple accept="image/jpeg,image/png,image/webp,application/pdf"
             disabled={busy || !!sendError} onChange={event => {
               const chosen = Array.from(event.currentTarget.files ?? [])
               event.currentTarget.value = ''
               if (files.length + chosen.length > 3 || chosen.some(file => file.size < 1 || file.size > 5 * 1024 * 1024)) {
-                setFileError('До трёх файлов, до 5 МБ каждый.')
+                setFileError(t("До трёх файлов, до 5 МБ каждый."))
                 return
               }
               setFileError('')
               setFiles([...files, ...chosen])
             }} />
         </label>
-        <textarea ref={input} aria-label="Сообщение" placeholder="Сообщение" rows={2} maxLength={2000} value={text}
+        <textarea ref={input} aria-label={t("Сообщение")} placeholder={t("Сообщение")} rows={2} maxLength={2000} value={text}
           readOnly={busy || !!sendError} onChange={event => setText(event.target.value)} />
         <button className="button button-red" disabled={busy || !canSend}
-          aria-label={busy ? 'Отправляем…' : sendError ? 'Повторить отправку' : 'Отправить сообщение'}>
+          aria-label={busy ? t("Отправляем…") : sendError ? t("Повторить отправку") : t("Отправить сообщение")}>
           <Send size={16} aria-hidden="true" />
-          <span className="chat-send-label">{busy ? 'Отправляем…' : sendError ? 'Повторить' : 'Отправить'}</span>
+          <span className="chat-send-label">{busy ? t("Отправляем…") : sendError ? t("Повторить") : t("Отправить")}</span>
         </button>
       </div>
     </form>
@@ -268,28 +268,30 @@ export function DealChat({ chatId }: { chatId: string }) {
 function ChatResultCard({ deal, item, day, showDay, refresh }: {
   deal: ChatWork; item: Submission; day: string; showDay: boolean; refresh: () => void
 }) {
+  useLocale()
   const accepted = item.decision === 'accepted'
   const revision = item.decision === 'revision'
   return <>
     {showDay && <li className="chat-day">{day}</li>}
     <li className="work-panel chat-work-card" data-submission-id={item.id}>
       <div className="chat-work-card-heading">
-        <strong>Результат работы</strong>
+        <strong>{t("Результат работы")}</strong>
         <span className={'work-status-pill' + (accepted ? ' work-status-active' : !deal.cancelled ? ' deal-status-review' : '')}>
-          {accepted ? 'Принят' : revision ? 'На доработке' : deal.cancelled ? 'Сделка отменена' : 'На проверке'}
+          {accepted ? t("Принят") : revision ? t("На доработке") : deal.cancelled ? t("Сделка отменена") : t("На проверке")}
         </span>
       </div>
       <Link className="work-text-link" to={'/deals/' + deal.id}>{deal.placementTitle}</Link>
       <p className="record-meta">{formatPeriod(deal.startDate, deal.endDate)} · {formatTimestamp(item.submittedAt)}</p>
       <ResultContents item={item} />
-      {item.feedback && <div className="chat-work-feedback"><strong>Замечания рекламодателя</strong><p className="record-description">{item.feedback}</p></div>}
+      {item.feedback && <div className="chat-work-feedback"><strong>{t("Замечания рекламодателя")}</strong><p className="record-description">{item.feedback}</p></div>}
       {deal.canDecide && !item.decision && <DecisionButtons endpoint={'/api/deals/' + deal.id} id={item.id} dealTitle={deal.placementTitle} refresh={refresh} />}
-      {accepted && <Link className="button button-outline" to={'/deals/' + deal.id + '#deal-review'}>К завершённой сделке</Link>}
+      {accepted && <Link className="button button-outline" to={'/deals/' + deal.id + '#deal-review'}>{t("К завершённой сделке")}</Link>}
     </li>
   </>
 }
 
 function MessageLinks({ text }: { text: string }) {
+  useLocale()
   const parts: ReactNode[] = []
   let cursor = 0
   for (const match of text.matchAll(/(?:https?:\/\/|www\.)[^\s<>"']+/gi)) {
@@ -314,14 +316,15 @@ function MessageLinks({ text }: { text: string }) {
 function MessageBubble({ item, date, day, showDay, animated }: {
   item: Message; date: Date; day: string; showDay: boolean; animated: boolean
 }) {
+  useLocale()
   return <>
     {showDay && <li className="chat-day">{day}</li>}
     {item.isSystem ? <li className="chat-system-message">
-      <p>{item.text}</p>
-      <Link className="work-text-link" to={'/deals/' + item.dealId}>К сделке{item.dealTitle && ' · ' + item.dealTitle}</Link>
-      <time dateTime={item.sentAt}>{timeFormat.format(date)}</time>
+      <p>{systemMessage(item.systemCode, item.systemReason, item.text)}</p>
+      <Link className="work-text-link" to={'/deals/' + item.dealId}>{t("К сделке")}{item.dealTitle && ' · ' + item.dealTitle}</Link>
+      <time dateTime={item.sentAt}>{timeFormat().format(date)}</time>
     </li> : <li className={'deal-message' + (item.mine ? ' deal-message-mine' : '')} data-new={animated}>
-      <div><strong>{item.name}</strong><time dateTime={item.sentAt}>{timeFormat.format(date)}</time></div>
+      <div><strong>{item.name}</strong><time dateTime={item.sentAt}>{timeFormat().format(date)}</time></div>
       {item.text && <p><MessageLinks text={item.text} /></p>}
       {item.attachments.length > 0 && <div className="chat-files">
         {item.attachments.map(file => <a key={file.id} href={chatFileUrl(file.id)} className="work-text-link">
@@ -334,6 +337,7 @@ function MessageBubble({ item, date, day, showDay, animated }: {
 }
 
 function FilePreview({ file }: { file: File }) {
+  useLocale()
   const [url, setUrl] = useState('')
   useEffect(() => {
     if (!file.type.startsWith('image/')) { setUrl(''); return }

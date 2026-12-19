@@ -64,7 +64,7 @@ public static class WorkspaceEndpoints
 
     private static async Task<IResult> ListPlacements(
         AppDbContext db, ClaimsPrincipal user, CancellationToken ct,
-        string? q = null, string? city = null, string? format = null, bool mine = false, bool drafts = false)
+        string? q = null, string? city = null, string? format = null, bool mine = false, bool drafts = false, bool? published = null)
     {
         if (q?.Length > 120 || city?.Length > 80 || (format is not null && !Formats.ContainsKey(format)))
         {
@@ -75,6 +75,7 @@ public static class WorkspaceEndpoints
         var visible = db.Placements.AsNoTracking()
             .Where(item => item.DeletedAtUtc == null && !item.IsArchived && (mine ? item.OwnerId == owner : item.IsPublished));
         if (mine && drafts) visible = visible.Where(item => !item.IsPublished && !item.WasPublished);
+        if (mine && published.HasValue) visible = visible.Where(item => item.IsPublished == published.Value);
         var cities = (await visible.Where(item => item.City != null).Select(item => item.City!).Distinct().ToListAsync(ct))
             .DistinctBy(cityName => cityName.ToUpperInvariant())
             .OrderBy(cityName => cityName, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("ru"), true));
@@ -292,7 +293,7 @@ public static class WorkspaceEndpoints
 
                 items.Add(new PlacementMatch(item.Id, item.Title, item.City,
                     Formats.GetValueOrDefault(item.Format!, item.Format!), item.PriceKzt,
-                    item.PriceKzt is null ? "Цена" : "Ориентировочная цена", string.Join(' ', messages), clarify,
+                    item.PriceKzt is null ? "Цена" : "Ориентировочная цена", string.Join(' ', messages), reasons, clarify,
                     availability, item.OwnerId != owner && !request.IsCancelled));
             }
 
@@ -455,7 +456,7 @@ public static class WorkspaceEndpoints
     private static Guid[] PhotoIds(IEnumerable<RecordPhoto> photos) =>
         photos.OrderBy(item => item.Position).ThenBy(item => item.Id).Select(item => item.Id).ToArray();
 
-    private sealed record PlacementMatch(Guid Id, string Title, string? City, string Format, long? PriceKzt, string PriceLabel, string Explanation, IReadOnlyList<string> Clarify, string Availability, bool CanOffer);
+    private sealed record PlacementMatch(Guid Id, string Title, string? City, string Format, long? PriceKzt, string PriceLabel, string Explanation, IReadOnlyList<string> Reasons, IReadOnlyList<string> Clarify, string Availability, bool CanOffer);
     private sealed record PlacementValues(string Title, string? Description, string? City, string? Country, string? Address, string? Format, Dictionary<string, string[]> Errors);
     private sealed record PlacementInput(string? Title, string? Description, string? City, string? Format, long? PriceKzt, string? Country, string? Address, bool Publish = false);
     private sealed record PublicationInput(bool? IsPublished);

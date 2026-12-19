@@ -133,6 +133,19 @@ internal static class DealEndpoints
         }));
     }
 
+    private static string? SystemCode(string text) => text switch
+    {
+        "Новая сделка согласована" => "deal_agreed",
+        "Исполнитель отправил результат на проверку." => "result_submitted",
+        "Рекламодатель вернул работу на доработку." => "revision_requested",
+        "Сделка успешно завершена." => "deal_completed",
+        _ when text.StartsWith("Сделка отменена. Причина: ", StringComparison.Ordinal) => "deal_cancelled",
+        _ => null
+    };
+
+    private static string? SystemReason(string text) =>
+        SystemCode(text) == "deal_cancelled" ? text["Сделка отменена. Причина: ".Length..] : null;
+
     private static async Task<IResult> ListChats(AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
     {
         var current = UserId(user);
@@ -151,7 +164,7 @@ internal static class DealEndpoints
             .Select(item => new { item.Id, item.Name, item.AvatarId }).ToDictionaryAsync(item => item.Id, ct);
         var last = await db.DealMessages.Where(item => ids.Contains(item.DealId) &&
             item.Id == db.DealMessages.Where(message => message.DealId == item.DealId).Max(message => message.Id))
-            .Select(item => new { item.Id, item.DealId, item.Text, item.SentAtUtc })
+            .Select(item => new { item.Id, item.DealId, item.Text, item.IsSystem, item.SentAtUtc })
             .ToDictionaryAsync(item => item.DealId, ct);
         return Results.Ok(deals.GroupBy(item => item.PartnerId).Select(pair =>
         {
@@ -166,6 +179,8 @@ internal static class DealEndpoints
                 DealIds = pair.Select(item => item.Id).ToArray(),
                 Unread = pair.Sum(item => item.Unread), Partner = people.GetValueOrDefault(pair.Key),
                 LastText = message == null ? null : message.Text.Length == 0 ? "Вложение" : message.Text,
+                LastSystemCode = message == null ? null : message.IsSystem ? SystemCode(message.Text) : message.Text.Length == 0 ? "attachment" : null,
+                LastSystemReason = message?.IsSystem == true ? SystemReason(message.Text) : null,
                 UpdatedAt = Utc(message?.SentAtUtc ?? recent.AcceptedAtUtc)
             };
         }).OrderByDescending(item => item.UpdatedAt).ThenBy(item => item.Id));
@@ -194,7 +209,8 @@ internal static class DealEndpoints
         {
             hasMore = page.Count > pageSize,
             items = page.Take(pageSize).OrderBy(item => item.Id)
-                .Select(item => new { item.Id, item.DealId, item.DealTitle, item.IsSystem, item.Text, item.Name, item.Mine, item.Attachments, sentAt = Utc(item.SentAtUtc) })
+                .Select(item => new { item.Id, item.DealId, item.DealTitle, item.IsSystem, item.Text, item.Name, item.Mine, item.Attachments,
+                    SystemCode = item.IsSystem ? SystemCode(item.Text) : null, SystemReason = item.IsSystem ? SystemReason(item.Text) : null, sentAt = Utc(item.SentAtUtc) })
         });
     }
 

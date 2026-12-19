@@ -1,3 +1,4 @@
+import { t, useLocale } from './i18n'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react'
 import './placement-examples.css'
@@ -5,39 +6,39 @@ import './placement-examples.css'
 const examples = [
   {
     image: 'example-banner.jpg',
-    alt: 'Красный рекламный баннер с чашкой кофе на городской улице',
-    title: 'Рекламный баннер',
-    description: 'Печатный баннер Qala Coffee на оживлённом перекрёстке.',
+    get alt() { return t("Красный рекламный баннер с чашкой кофе на городской улице") },
+    get title() { return t("Рекламный баннер") },
+    get description() { return t("Печатный баннер Qala Coffee на оживлённом перекрёстке.") },
   },
   {
     image: 'example-bus.jpg',
-    alt: 'Городской автобус в Алматы с жёлто-красной рекламой бургеров Bun Dash',
-    title: 'Городской автобус',
-    description: 'Бургерная Bun Dash разместила рекламу на борту автобуса в Алматы.',
+    get alt() { return t("Городской автобус в Алматы с жёлто-красной рекламой бургеров Bun Dash") },
+    get title() { return t("Городской автобус") },
+    get description() { return t("Бургерная Bun Dash разместила рекламу на борту автобуса в Алматы.") },
   },
   {
     image: 'example-screen.jpg',
-    alt: 'Смартфон Nova X1 на фиолетовом цифровом экране над входом',
-    title: 'Цифровой экран',
-    description: 'На экране у городской площади показывают рекламу смартфона Nova X1.',
+    get alt() { return t("Смартфон Nova X1 на фиолетовом цифровом экране над входом") },
+    get title() { return t("Цифровой экран") },
+    get description() { return t("На экране у городской площади показывают рекламу смартфона Nova X1.") },
   },
   {
     image: 'example-facade.jpg',
-    alt: 'Две модели в верхней одежде на фасадном баннере Forma 26',
-    title: 'Фасад здания',
-    description: 'Forma 26 представила коллекцию одежды на фасаде вдоль пешеходной улицы.',
+    get alt() { return t("Две модели в верхней одежде на фасадном баннере Forma 26") },
+    get title() { return t("Фасад здания") },
+    get description() { return t("Forma 26 представила коллекцию одежды на фасаде вдоль пешеходной улицы.") },
   },
   {
     image: 'example-stop.jpg',
-    alt: 'Афиша приключенческого фильма Last Tide в остановочном павильоне',
-    title: 'Остановка',
-    description: 'В остановочном павильоне разместили световую афишу фильма Last Tide.',
+    get alt() { return t("Афиша приключенческого фильма Last Tide в остановочном павильоне") },
+    get title() { return t("Остановка") },
+    get description() { return t("В остановочном павильоне разместили световую афишу фильма Last Tide.") },
   },
   {
     image: 'example-car.jpg',
-    alt: 'Белый фургон с бирюзовой рекламой службы доставки Jet Parcel',
-    title: 'Брендированный автомобиль',
-    description: 'Служба доставки Jet Parcel разместила свою рекламу на городском фургоне.',
+    get alt() { return t("Белый фургон с бирюзовой рекламой службы доставки Jet Parcel") },
+    get title() { return t("Брендированный автомобиль") },
+    get description() { return t("Служба доставки Jet Parcel разместила свою рекламу на городском фургоне.") },
   },
 ]
 
@@ -46,6 +47,7 @@ function middlePosition(position: number, loop: number) {
 }
 
 export default function PlacementExamples() {
+  useLocale()
   const viewport = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLUListElement>(null)
   const loopWidth = useRef(0)
@@ -178,8 +180,8 @@ export default function PlacementExamples() {
       <div className="container">
         <div className="section-heading placement-heading">
           <div>
-            <div className="eyebrow">ГДЕ МОЖЕТ ПОЯВИТЬСЯ РЕКЛАМА</div>
-            <h2 id="examples-title">Примеры <span>размещения</span></h2>
+            <div className="eyebrow">{t("ГДЕ МОЖЕТ ПОЯВИТЬСЯ РЕКЛАМА")}</div>
+            <h2 id="examples-title">{t("Примеры ")}<span>{t("размещения")}</span></h2>
           </div>
         </div>
         <div className="placement-strip">
@@ -187,20 +189,20 @@ export default function PlacementExamples() {
             {!reducedMotion && (
               <button type="button" onClick={() => setPaused(!paused)}>
                 {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
-                {paused ? 'Продолжить' : 'Пауза'}
+                {paused ? t("Продолжить") : t("Пауза")}
               </button>
             )}
-            <button type="button" onClick={() => move(-1)} aria-label="Предыдущий пример">
+            <button type="button" onClick={() => move(-1)} aria-label={t("Предыдущий пример")}>
               <ArrowLeft size={19} aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => move(1)} aria-label="Следующий пример">
+            <button type="button" onClick={() => move(1)} aria-label={t("Следующий пример")}>
               <ArrowRight size={19} aria-hidden="true" />
             </button>
           </div>
           <div
             className="placement-viewport"
             role="region"
-            aria-label="Лента примеров размещения"
+            aria-label={t("Лента примеров размещения")}
             tabIndex={0}
             ref={viewport}
             onKeyDown={(event) => {
@@ -214,7 +216,7 @@ export default function PlacementExamples() {
                 <li className="placement-card" key={set + example.image} aria-hidden={set !== 0 || undefined}>
                   <img src={'/images/' + example.image} alt={set === 0 ? example.alt : ''} decoding="async" />
                   <div className="placement-card-copy">
-                    <span>ДЕМО</span>
+                    <span>{t("ДЕМО")}</span>
                     <h3>{example.title}</h3>
                     <p>{example.description}</p>
                   </div>

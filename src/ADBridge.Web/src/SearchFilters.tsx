@@ -1,3 +1,4 @@
+import { t, useLocale } from './i18n'
 import { useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
@@ -21,6 +22,7 @@ export function useUrlFilters() {
 export function SearchField({ label, name, value, onChange, maxLength = 120, placeholder }: {
   label: string; name: string; value: string; onChange: (value: string) => void; maxLength?: number; placeholder?: string
 }) {
+  useLocale()
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   return <div className="record-field search-field">
@@ -28,7 +30,7 @@ export function SearchField({ label, name, value, onChange, maxLength = 120, pla
     <div className="search-field-input">
       <input ref={input} id={id} type="search" name={name} value={value} maxLength={maxLength} placeholder={placeholder}
         onChange={event => onChange(event.target.value)} />
-      {value && <button type="button" className="search-clear" aria-label={'Очистить поле «' + label + '»'} onClick={() => {
+      {value && <button type="button" className="search-clear" aria-label={t("Очистить поле «") + label + '»'} onClick={() => {
         onChange('')
         input.current?.focus()
       }}><X size={16} aria-hidden="true" /></button>}
