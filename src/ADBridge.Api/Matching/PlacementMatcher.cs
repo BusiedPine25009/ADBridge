@@ -1,3 +1,4 @@
+// Адаптер C# для запуска C++-подбора и проверки JSON-ответа.
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
@@ -14,6 +15,7 @@ public sealed class PlacementMatcher(IConfiguration configuration)
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
+    // Запускает отдельный процесс без оболочки, пишет JSON в stdin и читает stdout с тайм-аутом.
     public async Task<MatcherItem[]> RunAsync(MatcherInput input, CancellationToken cancellationToken)
     {
         var executable = configuration["PlacementMatcher:Path"]
@@ -82,6 +84,7 @@ public sealed class PlacementMatcher(IConfiguration configuration)
         }
     }
 
+    // Сериализуем только структуру MatcherInput, закрывая stdin для завершения чтения в C++.
     private static async Task WriteInputAsync(Stream stream, MatcherInput input, CancellationToken token)
     {
         await using (stream)

@@ -1,3 +1,4 @@
+// Подготовка демонстрационных аккаунтов и примеров записей для учебного проекта.
 using System.Security.Claims;
 using System.Text.Json;
 using ADBridge.Api.Data;

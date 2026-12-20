@@ -1,3 +1,4 @@
+// API создания обращений, гостевого доступа, переписки, вложений, очереди и управления статусами.
 using System.Net.Mail;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -74,6 +75,7 @@ internal static class SupportEndpoints
     private static IResult Missing() => Error("support_missing", "Обращение не найдено или код доступа неверен.", 404);
     private static IResult Closed() => Error("support_closed", "Обращение закрыто.", 409);
 
+    // Гостевой доступ: номер плюс секретный код, в базе хранится хеш кода.
     private static async Task<Guid?> GuestId(long number, AppDbContext db, HttpContext context, CancellationToken ct)
     {
         context.Response.Headers.CacheControl = "private, no-store";
@@ -103,6 +105,7 @@ internal static class SupportEndpoints
         var tickets = await Owned(db, user).AsNoTracking().OrderByDescending(ticket => ticket.UpdatedAtUtc).ThenByDescending(ticket => ticket.Number).ToListAsync(ct);
         return Results.Ok(tickets.Select(ticket => Summary(ticket)));
     }
+    // Читаем обращения, передаём в очередь только параметры алгоритма и применяем фильтры.
     private static async Task<IResult> AdminList(string? q, string? status, string? category, string? priority, int? page,
         AppDbContext db, SupportQueue queue, CancellationToken ct)
     {
@@ -139,6 +142,7 @@ internal static class SupportEndpoints
             events = ticket.Events.OrderBy(item => item.CreatedAtUtc).ThenBy(item => item.Id).Select(item => new { item.Id, item.Kind, item.Value, createdAt = Utc(item.CreatedAtUtc) }) });
     }
 
+    // Выдача файла возможна только внутри обращения, разрешённого текущему посетителю.
     private static async Task<IResult> Download(IQueryable<SupportTicket> allowed, Guid photoId, AppDbContext db, PhotoStorage storage, HttpContext context, CancellationToken ct)
     {
         var photo = await db.Set<SupportAttachment>().AsNoTracking().Where(item => item.PhotoId == photoId && allowed.Any(ticket => ticket.Id == item.Message.TicketId))
@@ -154,6 +158,7 @@ internal static class SupportEndpoints
         Create(request, db, storage, Owner(user), ct);
     private static Task<IResult> CreateGuest(HttpRequest request, AppDbContext db, PhotoStorage storage, CancellationToken ct) =>
         Create(request, db, storage, null, ct);
+    // Создаём уникальный номер, первое сообщение и метаданные приложенных фотографий в транзакции.
     private static async Task<IResult> Create(HttpRequest request, AppDbContext db, PhotoStorage storage, string? ownerId, CancellationToken ct)
     {
         var form = await SharedPhotoEndpoints.ReadForm(request, ct);
@@ -205,6 +210,7 @@ internal static class SupportEndpoints
         return message;
     }
 
+    // Проверяем доступ, состояние и уникальность сообщения; ответ может изменить статус и создать уведомление.
     private static async Task<IResult> Reply(IQueryable<SupportTicket> allowed, HttpRequest request, AppDbContext db, PhotoStorage storage,
         string? actor, bool admin, CancellationToken ct)
     {
@@ -270,6 +276,7 @@ internal static class SupportEndpoints
         await transaction.CommitAsync(ct);
         return Results.NoContent();
     }
+    // Ручной приоритет сохраняется отдельно от рекомендованного алгоритмом.
     private static async Task<IResult> ChangePriority(Guid id, PriorityInput input, AppDbContext db, ClaimsPrincipal user, CancellationToken ct)
     {
         if (input.Priority is not null && !SupportRules.Priorities.Contains(input.Priority)) return Error("support_priority", "Выберите допустимый приоритет.");

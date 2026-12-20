@@ -2,6 +2,8 @@
 
 ADBridge — платформа для размещения рекламы у авторов и в городе. Войдите, чтобы пользоваться каталогом площадок, публиковать свои площадки и вести рекламные заявки.
 
+Для защиты учебного проекта используйте [PROJECT-GUIDE.md](PROJECT-GUIDE.md). В нём есть дерево исходников, таблица старых и новых путей, схема архитектуры и команды демонстрации.
+
 ## Запуск
 
 Требуется Docker Desktop. Для Mac на Apple Silicon используются официальные multi-architecture образы Node.js и .NET с поддержкой `linux/arm64`.
@@ -93,7 +95,7 @@ API проверяет владельца заявки и читает опуб�
 brew install nlohmann-json
 clang++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
   -I "$(brew --prefix nlohmann-json)/include" \
-  src/ADBridge.Api/Matching/matcher.cpp -o /tmp/adbridge-matcher
+  src/ADBridge.Api/Matching/PlacementMatching.cpp -o /tmp/adbridge-matcher
 /tmp/adbridge-matcher <<'JSON'
 {
   "limit": 30,
@@ -145,7 +147,7 @@ docker compose down
 
 - `src/ADBridge.Web` — React + TypeScript, лендинг и страницы аккаунта.
 - `src/ADBridge.Api` — ASP.NET Core Identity, API и SQLite.
-- `src/ADBridge.Api/Migrations` — миграции схемы базы.
+- `src/ADBridge.Api/Database/Migrations` — миграции схемы базы.
 - `docker-compose.yml` — запуск сайта, API и постоянного хранилища.
 
 ## Сделки, чат и профили
@@ -245,7 +247,7 @@ API в production использует те же настройки окруже
 
 ## Этап 20. Язык интерфейса и техническая поддержка
 
-- Переключатель RU / KK / EN в публичной и рабочей шапке меняет язык без перезагрузки. Русский выбран по умолчанию. Настройка хранится в браузере в `adbridge.language`, тема и масштаб текста используют прежние ключи. Системные переводы находятся в `src/ADBridge.Web/src/translations.ts`, даты и суммы форматируются через Intl. Тексты пользователей, причины модерации и названия записей сохраняются как введены. API возвращает стабильные коды в `errorCode`, `errorCodes` и существующем `code`; C# хранит исходное сообщение для совместимости. Системные сообщения сделок и причины подбора локализуются по кодам.
+- Переключатель RU / KK / EN в публичной и рабочей шапке меняет язык без перезагрузки. Русский выбран по умолчанию. Настройка хранится в браузере в `adbridge.language`, тема и масштаб текста используют прежние ключи. Системные переводы находятся в `src/ADBridge.Web/src/Localization/InterfaceTranslations.ts`, даты и суммы форматируются через Intl. Тексты пользователей, причины модерации и названия записей сохраняются как введены. API возвращает стабильные коды в `errorCode`, `errorCodes` и существующем `code`; C# хранит исходное сообщение для совместимости. Системные сообщения сделок и причины подбора локализуются по кодам.
 - `/support` доступен гостю и из подвала лендинга. `/support/my` и `/support/new` доступны вошедшим пользователям. `/admin/support` — очередь администратора, статистика, поиск, фильтры, ручной приоритет и смена статуса. Ответ администратора переводит новое/рассматриваемое обращение в ожидание ответа; ответ пользователя возвращает его на рассмотрение. Закрыть обращение можно после решения; закрытое обращение доступно для чтения.
 - Миграция TechnicalSupport добавляет таблицы обращений, сообщений, истории статусов и связей с фотографиями; прежние таблицы и том `adbridge_data` сохраняются. Текст хранится в SQLite, изображения — в том же постоянном каталоге фотографий. До пяти JPG/PNG/WebP по 5 МБ (до 36 Мп). API проверяет содержимое; выдача вложений проверяет владельца, роль Admin или номер и секретный код гостя. Общая выдача фотографий не открывает вложения поддержки.
 - Гостю один раз выдаётся случайный 256-битный код в Base64URL (43 символа), в SQLite хранится только его SHA-256. При чтении и ответе передаётся номер и заголовок `X-Support-Code`; сравнение хеша выполняется за постоянное время. Код не помещается в URL. Гостевые ответы доступны по номеру и коду, без отправки кода на почту. Лимиты для гостевых запросов — 60 в минуту с IP, для создания — 5 за 10 минут с IP. Используется действующая CSRF-защита для всех изменяющих операций, включая гостевые. Работа на localhost использует HTTP; при развёртывании необходим HTTPS.
@@ -253,11 +255,11 @@ API в production использует те же настройки окруже
 
 ### Модуль C++ для ПМ7
 
-`src/ADBridge.Api/Support/support.cpp` — отдельный алгоритм очереди поддержки. Сборка входит в Docker-образ API. На Mac требуется компилятор Clang C++17 (Xcode Command Line Tools) и заголовки nlohmann/json:
+`src/ADBridge.Api/Support/SupportQueueAlgorithm.cpp` — отдельный алгоритм очереди поддержки. Сборка входит в Docker-образ API. На Mac требуется компилятор Clang C++17 (Xcode Command Line Tools) и заголовки nlohmann/json:
 
 ```sh
 brew install nlohmann-json
-c++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -I"$(brew --prefix nlohmann-json)/include" src/ADBridge.Api/Support/support.cpp -o /tmp/adbridge-support
+c++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -I"$(brew --prefix nlohmann-json)/include" src/ADBridge.Api/Support/SupportQueueAlgorithm.cpp -o /tmp/adbridge-support
 python3 scripts/test-support.py /tmp/adbridge-support
 ```
 

@@ -1,3 +1,4 @@
+// Адаптер C# к C++-очереди поддержки с контрольным расчётом и резервным результатом.
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -8,6 +9,7 @@ internal sealed class SupportQueue(IConfiguration config, ILogger<SupportQueue> 
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    // Передаём минимальный JSON через stdin, проверяем итог C++ относительно правил C# и возвращаем источник расчёта.
     public async Task<(QueueAnalysis Analysis, string Source)> AnalyzeAsync(QueueInput input, CancellationToken cancellationToken)
     {
         var fallback = SupportRules.Analyze(input);

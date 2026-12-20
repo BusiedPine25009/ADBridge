@@ -6,7 +6,6 @@ node_modules/
 **/bin/
 **/obj/
 data/*
-!/src/ADBridge.Api/Data/*.cs
 *.db
 *.db-shm
 *.db-wal

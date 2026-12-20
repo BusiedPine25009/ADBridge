@@ -1,0 +1,111 @@
+/* Карусель демонстрационных форматов рекламы на главной странице. */
+.placement-controls {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.placement-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--inverse-line);
+  border-radius: 7px;
+  background: var(--inverse-surface);
+  color: var(--on-action);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.placement-controls button:hover {
+  background: var(--inverse-hover);
+}
+
+.placement-controls button:focus-visible,
+.placement-viewport:focus-visible {
+  outline: 2px solid var(--on-action);
+  outline-offset: 3px;
+}
+
+.placement-viewport {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border-radius: 13px;
+  scrollbar-color: var(--inverse-muted) var(--inverse);
+  scrollbar-width: thin;
+}
+
+.placement-track {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0 0 10px;
+  list-style: none;
+}
+
+.placement-card {
+  flex: 0 0 calc((100% - 32px) / 3);
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 13px;
+}
+
+.placement-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: contain;
+  background: var(--surface-subtle);
+}
+
+.placement-card-copy {
+  padding: 17px 19px 20px;
+}
+
+.placement-card-copy span {
+  display: inline-block;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: var(--accent-surface);
+  color: var(--red);
+  font: 500 0.625rem 'DM Mono', monospace;
+}
+
+.placement-card-copy h3 {
+  margin: 10px 0 6px;
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+
+.placement-card-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+@media (max-width: 950px) {
+  .placement-card {
+    flex-basis: calc((100% - 16px) / 2);
+  }
+}
+
+@media (max-width: 580px) {
+  .placement-card {
+    flex-basis: min(87%, 400px);
+  }
+}
+
+.examples-section .placement-heading {
+  display: block;
+  margin-bottom: clamp(14px, 2vw, 24px);
+}

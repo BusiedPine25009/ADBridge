@@ -1,3 +1,4 @@
+// Правила очереди поддержки на C#: проверка результата C++ и резервная сортировка.
 using ADBridge.Api.Data;
 
 namespace ADBridge.Api.Support;
@@ -17,6 +18,7 @@ internal static class SupportRules
         ticket.ResolvedAtUtc is { } resolved ? Seconds(resolved) : null);
 
     // Same rules as the standalone module, also used to verify its result and recover if unavailable.
+    // Сортировка и статистика по переданным данным; резервный расчёт использует те же правила, что C++.
     public static QueueAnalysis Analyze(QueueInput input)
     {
         var ranked = input.Tickets.Select(ticket =>

@@ -1,9 +1,9 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS matcher-build
 RUN apt-get update && apt-get install -y --no-install-recommends g++ nlohmann-json3-dev && rm -rf /var/lib/apt/lists/*
-COPY Matching/matcher.cpp /src/matcher.cpp
-RUN g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -o /adbridge-matcher /src/matcher.cpp
-COPY Support/support.cpp /src/support.cpp
-RUN g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -o /adbridge-support /src/support.cpp
+COPY Matching/PlacementMatching.cpp /src/PlacementMatching.cpp
+RUN g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -o /adbridge-matcher /src/PlacementMatching.cpp
+COPY Support/SupportQueueAlgorithm.cpp /src/SupportQueueAlgorithm.cpp
+RUN g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -o /adbridge-support /src/SupportQueueAlgorithm.cpp
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
