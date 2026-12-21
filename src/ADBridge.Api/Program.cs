@@ -1,6 +1,5 @@
 // Точка входа ASP.NET Core: конфигурация сервисов, SQLite, Identity, запуск миграций и регистрация маршрутов API.
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ADBridge.Api.Authentication;
 using ADBridge.Api.Contracts;
@@ -10,7 +9,6 @@ using ADBridge.Api.Matching;
 using ADBridge.Api.Workspace;
 using ADBridge.Api.Support;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 

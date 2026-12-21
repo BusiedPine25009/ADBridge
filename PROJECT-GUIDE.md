@@ -1,6 +1,6 @@
 # ADBridge — руководство по исходному коду
 
-ADBridge — учебная платформа для поиска и размещения рекламы. 
+ADBridge — учебная платформа для поиска и размещения рекламы.
 
 ## 1. Архитектура проекта
 
@@ -167,7 +167,7 @@ curl -fsS http://localhost:8080/api/health
 
 Сайт доступен по [http://localhost:5173](http://localhost:5173). Страницы для защиты: [каталог](http://localhost:5173/catalog), [мои заявки](http://localhost:5173/requests), [сделки](http://localhost:5173/deals), [чаты](http://localhost:5173/chats), [поддержка](http://localhost:5173/support), [админка](http://localhost:5173/admin). Для учебной демонстрации используйте уже подготовленные аккаунты в локальном файле `DEMO-ACCOUNTS.local.md`. При необходимости подготовки демоданных команда описана в [README.md](README.md).
 
-Отдельные проверки компиляции из корня (при установленных Node.js и .NET 10 SDK):
+Отдельные проверки компиляции из корня (при установленных Node.js 22 и .NET 10 SDK с актуальным исправляющим обновлением):
 
 ```bash
 npm ci
@@ -175,7 +175,15 @@ npm run build
 dotnet build src/ADBridge.Api/ADBridge.Api.csproj
 ```
 
+API использует пакеты Identity и EF Core версии 10.0.16. Контейнер API использует ASP.NET Core 10.0.16. Зависимости React и TypeScript воспроизводятся по `package-lock.json`.
+
 Для запуска вне Docker используют два терминала: `npm run dev` и `dotnet run --project src/ADBridge.Api/ADBridge.Api.csproj --urls http://localhost:8080`. При локальном запуске SQL-файл определяется рабочей папкой API и строкой `ConnectionStrings__Default`. Для использования C++ вне Docker дополнительно задайте пути к собранным модулям через `PlacementMatcher__Path` и `Support__Executable`.
+
+### Служебные файлы и восстановление сборки
+
+`node_modules/`, `bin/`, `obj/`, `dist/` и локальные кеши автоматически восстанавливаются командами установки и сборки. Они исключены из Git и контекстов Docker. Исходные миграции в `Database/Migrations/` остаются частью проекта. Файлы в `data/`, том `adbridge_data` и локальный файл демонстрационных логинов содержат пользовательские данные и сохраняются отдельно.
+
+Оба Python-скрипта входят в проект. `prepare-demo.py` подготавливает демонстрационные данные, `test-support.py` проверяет расчёт очереди. Примеры запуска описаны ниже.
 
 ### Самостоятельный запуск C++ на Mac
 

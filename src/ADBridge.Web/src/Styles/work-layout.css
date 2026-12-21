@@ -146,8 +146,7 @@
 .work-summary .record-message { grid-column: span 2; }
 .work-metric { display: grid; align-content: start; gap: 5px; padding: 15px 17px 16px; font-size: 0.8125rem; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
 .work-metric:hover { border-color: var(--accent-line); }
-.work-metric-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.work-metric-top > span, .work-empty-icon {
+.work-empty-icon {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -183,15 +182,6 @@
 .work-overview-prompt h2 { margin: 0; font-size: 0.875rem; }
 .work-overview-prompt p { margin: 4px 0 0; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); }
 .work-overview-prompt > a { margin-inline-start: auto; }
-.work-profile { max-width: 650px; padding: 20px; }
-.work-profile-heading { display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; margin-bottom: 17px; }
-.work-profile-heading h2 { margin: 0; font-size: 1.125rem; }
-.work-profile-heading p { font-size: 0.8125rem; color: var(--muted); margin: 5px 0 0; }
-.work-profile-heading .work-avatar { width: 44px; height: 44px; font-size: 0.9375rem; }
-.work-profile dl { margin: 0; }
-.work-profile dl div { display: grid; grid-template-columns: minmax(60px, 1fr) minmax(0, 3fr); padding: 12px 0; border-top: 1px solid var(--line); gap: 10px; font-size: 0.875rem; }
-.work-profile dt { color: var(--muted); }
-.work-profile dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
 
 @media (max-width: 1100px) {
   .work-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }

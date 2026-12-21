@@ -12,7 +12,7 @@ RUN dotnet restore ADBridge.Api.csproj
 COPY . ./
 RUN dotnet publish ADBridge.Api.csproj -c Release -o /out --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16
 WORKDIR /app
 COPY --from=build /out ./
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* && mkdir -p /data && chown app:app /data

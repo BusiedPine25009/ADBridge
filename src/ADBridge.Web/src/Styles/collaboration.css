@@ -1,12 +1,4 @@
 /* Карточки сделок, результаты, переписка, портфолио, отзывы и общие формы взаимодействия. */
-.deal-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 18px;
-}
-.deal-chat-shortcut { display: none; }
-#deal-chat { scroll-margin-top: 72px; }
 .deal-stack, .profile-page { display: grid; gap: 18px; }
 .deal-panel { display: grid; min-width: 0; gap: 14px; padding: clamp(16px, 3vw, 25px); }
 .deal-panel h2, .deal-panel h3, .deal-panel p { margin: 0; }
@@ -54,11 +46,6 @@
 .profile-section h2, .profile-section h3 { margin: 0; }
 .profile-section-heading { justify-content: space-between; }
 .profile-section .record-card h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
-
-@media (max-width: 960px) {
-  .deal-columns { grid-template-columns: minmax(0, 1fr); }
-  .deal-chat-shortcut { display: inline-flex; }
-}
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .work-interactive-card { transition: transform 160ms var(--work-ease-out), box-shadow 160ms var(--work-ease-out); }
   .work-interactive-card:has(a:hover, button:hover) { transform: translateY(-3px); box-shadow: 0 8px 18px #29201a13; }
